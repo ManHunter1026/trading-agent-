@@ -25,10 +25,11 @@ class ExecutionTrader(Agent):
 
     def flatten_all(self, bars: dict[str, Bar], reason: str) -> None:
         self.broker.cancel_all()
+        now = max(b.ts for b in bars.values())
         for sym in list(self.broker.positions):
-            bar = bars.get(sym)
+            bar = bars.get(sym)        # a thinly traded stock may have no bar this minute
             price = bar.close if bar else self.broker.last_price[sym]
-            ts = bar.ts if bar else None
+            ts = bar.ts if bar else now
             self._report(*self.broker.flatten(sym, price, ts, reason))
 
     def _report(self, fills, trades) -> None:

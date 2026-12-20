@@ -29,7 +29,9 @@ The paper broker is deliberately pessimistic:
 
 ```bash
 python3 -m tradingfirm.run --days 30 --symbols AAPL,MSFT,NVDA
-python3 -m tradingfirm.run --csv my_bars.csv          # symbol,timestamp,open,high,low,close,volume
+python3 -m tradingfirm.download --start 2025-01-01 --end 2025-12-31   # real 1-min bars from Alpaca
+python3 -m tradingfirm.run --csv data/bars.csv --end 2025-09-30         # tune on Jan-Sep
+python3 -m tradingfirm.run --csv data/bars.csv --start 2025-10-01       # judge on unseen Oct-Dec
 python3 -m tradingfirm.run --config my_config.json    # override any value in config.py
 python3 -m pytest -q
 ```
@@ -67,8 +69,17 @@ The 95% target is configurable in `GateConfig.min_win_rate`.
 - Nothing here is financial advice. Day trading real money carries real risk of loss. In the US, margin accounts under $25k are also limited by the pattern-day-trader rule.
 
 ## Roadmap
-1. Real data: historical CSV replay, then a broker paper-trading API feed (e.g. Alpaca or IBKR paper).
+1. ~~Historical data from Alpaca~~ (done: `tradingfirm.download`). Next: a broker paper-trading API feed (e.g. Alpaca or IBKR paper).
 2. Walk-forward / out-of-sample evaluation, so the gate is judged on unseen data.
 3. Per-analyst scorecards, with the PM re-weighting analysts by their realised track record.
 4. A news/sentiment analyst desk (LLM-driven).
 5. A live broker adapter behind the existing gate.
+
+## Alpaca setup
+
+1. Create a free account at alpaca.markets and generate API keys (a paper account is fine).
+2. Provide the keys as environment variables `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY`.
+   Never commit them.
+3. `python3 -m tradingfirm.download --start 2025-01-01 --end 2025-12-31` writes `data/bars.csv`.
+   The default `--feed sip` is the full US tape, which the free plan allows for history
+   (everything except the last 15 minutes). `--feed iex` is a single exchange only.

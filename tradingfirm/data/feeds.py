@@ -68,9 +68,12 @@ class CSVFeed:
     """Intraday bars from a CSV with columns: symbol,timestamp,open,high,low,close,volume
     (timestamp in ISO format, e.g. 2026-01-05T09:30:00). Use this to replay real data."""
 
-    def __init__(self, path: str | Path, symbols: list[str] | None = None):
+    def __init__(self, path: str | Path, symbols: list[str] | None = None,
+                 start: date | None = None, end: date | None = None):
         self.path = Path(path)
         self.symbols = symbols
+        self.start = start          # inclusive date filters, for in-/out-of-sample splits
+        self.end = end
 
     def __iter__(self) -> Iterator[Session]:
         by_day: dict[date, dict[datetime, dict[str, Bar]]] = defaultdict(lambda: defaultdict(dict))
@@ -80,6 +83,8 @@ class CSVFeed:
                 if self.symbols and sym not in self.symbols:
                     continue
                 ts = datetime.fromisoformat(row["timestamp"])
+                if (self.start and ts.date() < self.start) or (self.end and ts.date() > self.end):
+                    continue
                 by_day[ts.date()][ts][sym] = Bar(
                     sym, ts, float(row["open"]), float(row["high"]), float(row["low"]),
                     float(row["close"]), float(row.get("volume") or 0))

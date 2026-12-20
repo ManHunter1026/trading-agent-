@@ -11,7 +11,7 @@ import json
 import math
 import sys
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from .brokers import LiveBroker, LiveTradingBlocked
@@ -69,10 +69,13 @@ def write_reports(out: Path, firm: TradingFirm, metrics: dict, gate: GateResult,
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Run the multi-agent day-trading firm (paper).")
-    p.add_argument("--symbols", default="AAPL,MSFT,NVDA,AMZN,TSLA")
+    p.add_argument("--symbols", default=None,
+                   help="comma list (default: AAPL,MSFT,NVDA,AMZN,TSLA; with --csv, every symbol in the file)")
     p.add_argument("--days", type=int, default=30, help="sessions to simulate (synthetic feed)")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--csv", help="replay intraday bars from this CSV instead of synthetic data")
+    p.add_argument("--start", type=date.fromisoformat, help="first date to replay (CSV)")
+    p.add_argument("--end", type=date.fromisoformat, help="last date to replay (CSV)")
     p.add_argument("--config", help="JSON config overrides (see config.py)")
     p.add_argument("--out", default="reports", help="directory for run reports")
     p.add_argument("--live", action="store_true",
@@ -96,8 +99,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Live trading refused: {e}")
             return 3
 
-    symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
-    feed = CSVFeed(args.csv, symbols if args.symbols else None) if args.csv \
+    symbols = [s.strip().upper() for s in (args.symbols or "").split(",") if s.strip()]
+    if not symbols and not args.csv:
+        symbols = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA"]
+    feed = CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
         else SyntheticFeed(symbols, args.days, args.seed)
 
     run_dir = Path(args.out) / datetime.now().strftime("paper_%Y%m%d_%H%M%S")
@@ -108,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {day}  equity ${f.broker.equity():>12,.2f}  trades {len(f.compliance.trades):>4}",
               file=sys.stderr)
 
-    print(f"Paper trading {len(symbols)} symbols ({'CSV ' + args.csv if args.csv else f'synthetic, {args.days} days'})",
+    print(f"Paper trading {', '.join(symbols) or 'all symbols'} ({'CSV ' + args.csv if args.csv else f'synthetic, {args.days} days'})",
           file=sys.stderr)
     metrics = firm.run(feed, on_day=progress)
     gate = firm.compliance.gate()
