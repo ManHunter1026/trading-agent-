@@ -1,0 +1,74 @@
+# Trading Firm: a multi-agent day-trading bot (paper first)
+
+A day-trading bot organised like a small trading firm. Each desk is an agent with
+one job. Desks talk only through a message bus, and every decision is journaled.
+**It paper trades only.** A compliance desk keeps live trading locked until the
+paper track record passes a strict gate, and even then a human has to sign off.
+
+## The desks
+
+| Desk | Agent | Job |
+|---|---|---|
+| Market data | `DataDesk` | Ingests bars and maintains history, VWAP, ATR and the opening range. Publishes `snapshot`. |
+| Research | `MomentumAnalyst`, `MeanReversionAnalyst`, `OpeningRangeAnalyst` | Each publishes its own `signal` (direction + confidence + reason). |
+| Portfolio manager | `PortfolioManager` | Weighted vote of the analysts. Strong consensus becomes a `proposal` with an ATR stop and target. |
+| Risk | `RiskManager` | Veto power. Sizes trades by stop distance, enforces exposure and position limits, blocks new entries near the close, and runs a daily-loss kill switch. |
+| Execution | `ExecutionTrader` | The only desk that touches the broker. Routes orders, processes fills, flattens positions. |
+| Compliance | `ComplianceOfficer` | Keeps the books, computes metrics and evaluates the live-trading gate. |
+
+Each 1-minute bar flows: execution fills → data → analysts → PM → risk → execution queues → compliance marks equity.
+All positions are flattened at the close, so nothing is held overnight.
+
+The paper broker is deliberately pessimistic:
+- Orders fill at the **next** bar's open, so there is no look-ahead.
+- Fills include slippage and commission.
+- If a bar touches both the stop and the target, the stop is assumed to hit.
+- A gap through the stop fills at the open, not at the stop price.
+
+## Run it
+
+```bash
+python3 -m tradingfirm.run --days 30 --symbols AAPL,MSFT,NVDA
+python3 -m tradingfirm.run --csv my_bars.csv          # symbol,timestamp,open,high,low,close,volume
+python3 -m tradingfirm.run --config my_config.json    # override any value in config.py
+python3 -m pytest -q
+```
+
+Each run writes `reports/paper_<time>/` containing `summary.json`, `trades.csv` and `journal.jsonl` (every proposal, risk decision, order, fill and trade, with reasons).
+
+## The live-trading gate
+
+Live trading requires **all** of these on the paper record (`GateConfig`):
+
+| Check | Default |
+|---|---|
+| Win rate ("accuracy") | ≥ 95% |
+| Trades | ≥ 200 |
+| Trading days | ≥ 20 |
+| Profit factor | ≥ 1.5 |
+| Expectancy (avg net $/trade) | > 0 |
+| Max drawdown | ≤ 10% |
+
+Then `--live --track-record <summary.json>`, plus the env var `TRADINGFIRM_LIVE_ACK`.
+No live broker is connected yet (`brokers/live.py`), so live mode still refuses on purpose.
+
+### Why accuracy alone is not the gate
+
+A 95% win rate can still lose money: 19 wins of $10 and one loss of $1,000 is a 95% win rate and a net loss.
+Strategies with very high win rates usually get there by taking small profits and letting losses run, which is the riskiest profile there is.
+That is why profit factor, expectancy and drawdown are also required (see `test_gate_requires_every_criterion`).
+For context, profitable day-trading systems typically win 40–60% of trades and make money because their wins are larger than their losses.
+The 95% target is configurable in `GateConfig.min_win_rate`.
+
+## Status and honest caveats
+
+- The three analysts are simple starter strategies. On the bundled synthetic data they **lose money** after costs, and that is expected: random-walk data has no edge to find.
+- Synthetic data only tests the plumbing. Real evaluation needs real intraday data (CSV replay now; a live paper feed next), tested out-of-sample.
+- Nothing here is financial advice. Day trading real money carries real risk of loss. In the US, margin accounts under $25k are also limited by the pattern-day-trader rule.
+
+## Roadmap
+1. Real data: historical CSV replay, then a broker paper-trading API feed (e.g. Alpaca or IBKR paper).
+2. Walk-forward / out-of-sample evaluation, so the gate is judged on unseen data.
+3. Per-analyst scorecards, with the PM re-weighting analysts by their realised track record.
+4. A news/sentiment analyst desk (LLM-driven).
+5. A live broker adapter behind the existing gate.
