@@ -33,7 +33,7 @@ from .validation import bar_problem
 
 DATA_URL = "https://data.alpaca.markets/v2/stocks/bars"
 NY = ZoneInfo("America/New_York")
-REGULAR_OPEN, REGULAR_CLOSE = time(9, 30), time(16, 0)
+REGULAR_OPEN, REGULAR_CLOSE, EARLY_CLOSE = time(9, 30), time(16, 0), time(13, 0)
 CSV_HEADER = ["symbol", "timestamp", "open", "high", "low", "close", "volume"]
 ALLOWED_HOSTS = {"data.alpaca.markets"}
 MAX_RESPONSE_BYTES = 50 * 1024 * 1024
@@ -54,10 +54,20 @@ class AlpacaError(RuntimeError):
     pass
 
 
+def session_close(day: date) -> time:
+    """Regular-session close in New York time. NYSE/Nasdaq shut at 13:00 on the day
+    after Thanksgiving, and on July 3 and December 24 when those fall Monday-Thursday
+    (on a Friday they are the observed holiday, so there is no session at all).
+    Follows the schedule used since 2013; one-off closures are not covered."""
+    thanksgiving_friday = day.month == 11 and day.weekday() == 4 and 23 <= day.day <= 29
+    holiday_eve = (day.month, day.day) in {(7, 3), (12, 24)} and day.weekday() <= 3
+    return EARLY_CLOSE if thanksgiving_friday or holiday_eve else REGULAR_CLOSE
+
+
 def to_session_bar(symbol: str, raw: dict) -> Bar | None:
     """Alpaca bar (UTC) -> Bar in naive New York time; None outside regular hours."""
     ts = datetime.fromisoformat(raw["t"].replace("Z", "+00:00")).astimezone(NY)
-    if not (REGULAR_OPEN <= ts.time() < REGULAR_CLOSE):
+    if not (REGULAR_OPEN <= ts.time() < session_close(ts.date())):
         return None
     return Bar(symbol, ts.replace(tzinfo=None), float(raw["o"]), float(raw["h"]),
                float(raw["l"]), float(raw["c"]), float(raw["v"]))

@@ -2,13 +2,13 @@ import io
 import json
 import urllib.error
 import urllib.parse
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 import pytest
 
 from tradingfirm.config import FirmConfig
 from tradingfirm.data import CSVFeed
-from tradingfirm.data.alpaca import AlpacaClient, AlpacaError, download_csv
+from tradingfirm.data.alpaca import AlpacaClient, AlpacaError, download_csv, session_close
 from tradingfirm.firm import TradingFirm
 
 
@@ -56,6 +56,28 @@ def test_daylight_saving_time_is_handled():
     fake = FakeAlpaca([{"bars": {"X": [raw("2025-07-01T13:30:00Z", 5)]}}])   # EDT: 09:30
     bars = list(AlpacaClient("i", "s", opener=fake).iter_bars(["X"], date(2025, 7, 1), date(2025, 7, 1)))
     assert bars[0].ts == datetime(2025, 7, 1, 9, 30)
+
+
+@pytest.mark.parametrize("day, close", [
+    (date(2026, 11, 27), time(13)),    # day after Thanksgiving
+    (date(2024, 11, 29), time(13)),    # ... latest possible date
+    (date(2029, 11, 23), time(13)),    # ... earliest possible date
+    (date(2026, 11, 20), time(16)),    # ordinary November Friday
+    (date(2024, 11, 22), time(16)),    # Friday before Thanksgiving week
+    (date(2026, 12, 24), time(13)),    # Christmas Eve, Thursday
+    (date(2025, 7, 3), time(13)),      # July 3, Thursday
+    (date(2026, 7, 2), time(16)),      # July 3 2026 is the observed holiday; July 2 is full
+    (date(2026, 12, 23), time(16)),
+])
+def test_session_close(day, close):
+    assert session_close(day) == close
+
+
+def test_early_close_drops_after_hours_bars():
+    fake = FakeAlpaca([{"bars": {"X": [raw("2026-11-27T17:59:00Z", 1),       # 12:59 ET
+                                       raw("2026-11-27T18:00:00Z", 2)]}}])   # 13:00 ET, closed
+    bars = list(AlpacaClient("i", "s", opener=fake).iter_bars(["X"], date(2026, 11, 27), date(2026, 11, 27)))
+    assert [b.ts for b in bars] == [datetime(2026, 11, 27, 12, 59)]
 
 
 def test_missing_keys_are_not_sent(monkeypatch):
