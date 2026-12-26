@@ -15,7 +15,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .brokers import LiveBroker, LiveTradingBlocked
-from .config import PROFILES, FirmConfig
+from .config import PROFILES, STRATEGIES, FirmConfig
 from .data.alpaca import manifest_path_for
 from .data.validation import DataQualityError
 from .security import csv_safe, make_private, private_dir, sha256_file
@@ -109,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--end", type=date.fromisoformat, help="last date to replay (CSV)")
     p.add_argument("--profile", default="uk_us", choices=sorted(PROFILES),
                    help="account profile: what the account may do (default uk_us)")
+    p.add_argument("--strategy", default="fast", choices=sorted(STRATEGIES),
+                   help="trading style (default fast)")
     p.add_argument("--config", help="JSON config overrides (see config.py)")
     p.add_argument("--out", default="reports", help="directory for run reports")
     p.add_argument("--live", action="store_true",
@@ -116,8 +118,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--track-record", help="summary.json of a paper run to check for --live")
     args = p.parse_args(argv)
 
-    cfg = (FirmConfig.load(args.config, args.profile) if args.config
-           else FirmConfig.for_profile(args.profile))
+    cfg = (FirmConfig.load(args.config, args.profile, args.strategy) if args.config
+           else FirmConfig.for_profile(args.profile, args.strategy))
 
     if args.live:
         if not args.track_record:

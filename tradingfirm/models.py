@@ -35,6 +35,13 @@ class Snapshot:
     atr: float | None
     opening_high: float | None     # opening-range high once the range is complete
     opening_low: float | None
+    # Daily context, from completed sessions only (None until there is enough history)
+    decision_point: bool = True    # may the PM act on this bar?
+    day_open: float = 0.0
+    prev_close: float | None = None
+    day_atr: float | None = None   # average daily true range
+    typical_move: float | None = None   # average |move from the open| by this minute
+    trend_mean: float | None = None     # average of recent daily closes
 
 
 @dataclass(frozen=True)

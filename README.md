@@ -36,6 +36,17 @@ python3 -m tradingfirm.run --config my_config.json    # override any value in co
 python3 -m pytest -q
 ```
 
+### Strategies
+
+`--strategy fast` (default) is the original minute-by-minute style. `--strategy slow` makes at most one
+entry per stock per day, decided every 30 minutes by a 2-of-3 vote (`noise_breakout`, `wide_range`,
+`daily_trend`), with a stop of half an average daily range, and holds until the close. It needs 20
+sessions of history before `daily_trend` votes. `gap_fade` is available but not used by default.
+
+```bash
+python3 -m tradingfirm.run --csv data/bars.csv --strategy slow --profile india_lrs
+```
+
 Each run writes `reports/paper_<time>/` containing `summary.json`, `trades.csv` and `journal.jsonl` (every proposal, risk decision, order, fill and trade, with reasons).
 
 ## The live-trading gate

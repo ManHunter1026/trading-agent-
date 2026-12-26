@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
 
@@ -28,7 +29,13 @@ class StrategyConfig:
     entry_threshold: float = 0.4       # weighted consensus needed to open
     exit_threshold: float = 0.4        # opposing consensus needed to close early
     stop_atr: float = 1.5
-    target_atr: float = 3.0
+    target_atr: float = 3.0            # 0 = no target: hold until the stop or the close
+    # Slow strategy (see STRATEGIES)
+    decision_every_bars: int = 1       # the PM only acts every N minutes
+    stop_on_daily_atr: bool = False    # stop/target in DAILY ATRs instead of 1-minute ATRs
+    daily_lookback: int = 14           # completed sessions behind day_atr and typical_move
+    trend_days: int = 20
+    gap_min_atr: float = 0.25          # smallest overnight gap worth fading, in daily ATRs
 
 
 @dataclass
@@ -39,6 +46,7 @@ class RiskConfig:
     max_open_positions: int = 3
     daily_loss_limit_pct: float = 2.0  # halt and flatten for the day past this
     no_new_entries_last_bars: int = 15
+    max_entries_per_symbol_per_day: int = 0   # 0 = unlimited
     min_price: float = 1.0
     allow_short: bool = True           # False: long-only (e.g. Indian residents under LRS)
     cash_account: bool = False         # True: no margin; a day's buys are capped at settled cash
@@ -73,24 +81,29 @@ class FirmConfig:
     guard: GuardConfig = field(default_factory=GuardConfig)
 
     @classmethod
-    def for_profile(cls, name: str) -> "FirmConfig":
-        """Start from an account profile (see PROFILES)."""
+    def for_profile(cls, name: str, strategy: str = "fast") -> "FirmConfig":
+        """Start from a strategy (see STRATEGIES) and an account profile (see PROFILES).
+        The profile is applied last: account rules always win."""
+        if strategy not in STRATEGIES:
+            raise KeyError(f"unknown strategy {strategy!r}; choose from {', '.join(STRATEGIES)}")
         if name not in PROFILES:
             raise KeyError(f"unknown profile {name!r}; choose from {', '.join(PROFILES)}")
         cfg = cls()
-        for section, values in PROFILES[name]["settings"].items():
-            for key, value in values.items():
-                setattr(getattr(cfg, section), key, value)
+        for preset in (STRATEGIES[strategy], PROFILES[name]):
+            for section, values in preset["settings"].items():
+                for key, value in values.items():
+                    setattr(getattr(cfg, section), key, deepcopy(value))
         return cfg
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
-    def load(cls, path: str | Path, profile: str | None = None) -> "FirmConfig":
+    def load(cls, path: str | Path, profile: str | None = None,
+             strategy: str = "fast") -> "FirmConfig":
         """Load a JSON file on top of a profile (or the defaults)."""
         data = json.loads(Path(path).read_text())
-        cfg = cls.for_profile(profile) if profile else cls()
+        cfg = cls.for_profile(profile or "uk_us", strategy)
         for section in fields(cls):
             target = getattr(cfg, section.name)
             for key, value in data.get(section.name, {}).items():
@@ -99,6 +112,26 @@ class FirmConfig:
                 setattr(target, key, value)
         assert all(is_dataclass(getattr(cfg, f.name)) for f in fields(cls))
         return cfg
+
+
+# Trading styles. "fast" is the original: every setting at its default.
+STRATEGIES: dict[str, dict] = {
+    "fast": {"description": "Minute-by-minute signals, tight stops, many trades.", "settings": {}},
+    "slow": {
+        "description": ("One entry per stock per day at most, decided every 30 minutes, "
+                        "wide stop, held until the close."),
+        "settings": {
+            "strategy": {
+                "analyst_weights": {"noise_breakout": 1.0, "wide_range": 1.0, "daily_trend": 1.0},
+                "entry_threshold": 0.6, "exit_threshold": 0.6,      # two of three must agree
+                "opening_range_bars": 30, "decision_every_bars": 30,
+                "stop_on_daily_atr": True, "stop_atr": 0.5, "target_atr": 0.0,
+            },
+            "risk": {"max_entries_per_symbol_per_day": 1, "max_open_positions": 5,
+                     "no_new_entries_last_bars": 120},
+        },
+    },
+}
 
 
 # Account profiles: what the account is legally/practically allowed to do.

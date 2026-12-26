@@ -19,7 +19,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from .agents import (ALL_ANALYSTS, ComplianceOfficer, DataDesk, ExecutionTrader,
-                     PortfolioManager, RiskManager)
+                     PortfolioManager, RiskManager, SLOW_ANALYSTS)
 from .brokers import PaperBroker
 from .bus import MessageBus
 from .config import FirmConfig
@@ -32,7 +32,11 @@ class TradingFirm:
         self.bus = MessageBus(journal_path)
         self.broker = broker or PaperBroker(cfg.broker)
         self.data_desk = DataDesk(self.bus, cfg.strategy)
-        self.analysts = [cls(self.bus, cfg.strategy) for cls in ALL_ANALYSTS]
+        weights = cfg.strategy.analyst_weights
+        available = {a.name: a for a in (*ALL_ANALYSTS, *SLOW_ANALYSTS)}
+        if unknown := set(weights) - set(available):
+            raise ValueError(f"unknown analysts in analyst_weights: {sorted(unknown)}")
+        self.analysts = [a(self.bus, cfg.strategy) for name, a in available.items() if name in weights]
         self.pm = PortfolioManager(self.bus, cfg.strategy)
         self.risk = RiskManager(self.bus, cfg.risk, self.broker)
         self.execution = ExecutionTrader(self.bus, self.broker, cfg.guard)
