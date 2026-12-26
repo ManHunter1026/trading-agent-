@@ -21,6 +21,7 @@ from .data.validation import DataQualityError
 from .security import csv_safe, make_private, private_dir, sha256_file
 from .data import CSVFeed, SyntheticFeed
 from .firm import TradingFirm
+from .swing import SwingFirm
 from .models import GateResult
 
 
@@ -111,12 +112,19 @@ def main(argv: list[str] | None = None) -> int:
                    help="account profile: what the account may do (default uk_us)")
     p.add_argument("--strategy", default="fast", choices=sorted(STRATEGIES),
                    help="trading style (default fast)")
+    p.add_argument("--trade-from", type=date.fromisoformat,
+                   help="swing only: earlier dates build price history but are not traded or scored")
     p.add_argument("--config", help="JSON config overrides (see config.py)")
     p.add_argument("--out", default="reports", help="directory for run reports")
     p.add_argument("--live", action="store_true",
                    help="request live trading (refused unless the gate has passed)")
     p.add_argument("--track-record", help="summary.json of a paper run to check for --live")
     args = p.parse_args(argv)
+    swing = args.strategy == "swing"
+    if swing and not args.csv:
+        p.error("--strategy swing needs --csv with daily bars")
+    if args.trade_from and not swing:
+        p.error("--trade-from only works with --strategy swing")
 
     cfg = (FirmConfig.load(args.config, args.profile, args.strategy) if args.config
            else FirmConfig.for_profile(args.profile, args.strategy))
@@ -152,7 +160,8 @@ def main(argv: list[str] | None = None) -> int:
     run_dir = Path(args.out) / datetime.now().strftime("paper_%Y%m%d_%H%M%S")
     private_dir(Path(args.out))
     private_dir(run_dir)
-    firm = TradingFirm(cfg, journal_path=run_dir / "journal.jsonl")
+    journal = run_dir / "journal.jsonl"
+    firm = SwingFirm(cfg, journal, args.trade_from) if swing else TradingFirm(cfg, journal)
 
     def progress(day, f):
         print(f"  {day}  equity ${f.broker.equity():>12,.2f}  trades {len(f.compliance.trades):>4}",

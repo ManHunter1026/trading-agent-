@@ -64,6 +64,13 @@ def session_close(day: date) -> time:
     return EARLY_CLOSE if thanksgiving_friday or holiday_eve else REGULAR_CLOSE
 
 
+def to_daily_bar(symbol: str, raw: dict) -> Bar:
+    """Alpaca daily bar (stamped midnight New York) -> Bar stamped at that day's open."""
+    day = datetime.fromisoformat(raw["t"].replace("Z", "+00:00")).astimezone(NY).date()
+    return Bar(symbol, datetime.combine(day, REGULAR_OPEN), float(raw["o"]), float(raw["h"]),
+               float(raw["l"]), float(raw["c"]), float(raw["v"]))
+
+
 def to_session_bar(symbol: str, raw: dict) -> Bar | None:
     """Alpaca bar (UTC) -> Bar in naive New York time; None outside regular hours."""
     ts = datetime.fromisoformat(raw["t"].replace("Z", "+00:00")).astimezone(NY)
@@ -126,12 +133,13 @@ class AlpacaClient:
         raise AlpacaError(f"gave up after {self.max_retries} retries (rate limit or server errors)")
 
     def iter_bars(self, symbols: list[str], start: date, end: date,
-                  feed: str = "sip", adjustment: str = "all") -> Iterator[Bar]:
-        """1-minute regular-session bars for [start, end], following pagination.
+                  feed: str = "sip", adjustment: str = "all",
+                  timeframe: str = "1Min", asof: date | None = None) -> Iterator[Bar]:
+        """Regular-session bars (1Min or 1Day) for [start, end], following pagination.
         adjustment="all" adjusts for splits and dividends."""
         params = {
             "symbols": ",".join(symbols),
-            "timeframe": "1Min",
+            "timeframe": timeframe,
             "start": datetime.combine(start, time(0), timezone.utc).isoformat().replace("+00:00", "Z"),
             "end": datetime.combine(end + timedelta(days=1), time(0), timezone.utc)
                            .isoformat().replace("+00:00", "Z"),
@@ -140,6 +148,9 @@ class AlpacaClient:
             "feed": feed,
             "sort": "asc",
         }
+        if asof:
+            params["asof"] = asof.isoformat()
+        convert = to_daily_bar if timeframe == "1Day" else to_session_bar
         while True:
             page = self._get(params)
             for sym, bars in (page.get("bars") or {}).items():
@@ -147,7 +158,7 @@ class AlpacaClient:
                     raise AlpacaError(f"Alpaca returned a symbol that was not requested: {sym[:12]!r}")
                 for raw in bars:
                     try:
-                        bar = to_session_bar(sym, raw)
+                        bar = convert(sym, raw)
                     except (KeyError, TypeError, ValueError) as e:
                         raise AlpacaError(f"malformed bar from Alpaca for {sym}") from e
                     if bar is not None and bar_problem(bar) is None:
@@ -161,9 +172,11 @@ class AlpacaClient:
 
 
 def download_csv(client: AlpacaClient, symbols: list[str], start: date, end: date,
-                 out: str | Path, feed: str = "sip", progress=None) -> int:
+                 out: str | Path, feed: str = "sip", progress=None,
+                 timeframe: str = "1Min", asof: date | None = None,
+                 last_session: dict[str, date] | None = None) -> int:
     """Fetch bars and write them to `out` (CSVFeed format). Returns rows written.
-    Fetches one month at a time so a failure loses at most a month of work."""
+    Fetches one month (daily bars: one year) at a time so a failure loses at most a month of work."""
     out = Path(out)
     if not out.parent.exists():          # only lock down a folder we create ourselves
         private_dir(out.parent)
@@ -174,10 +187,14 @@ def download_csv(client: AlpacaClient, symbols: list[str], start: date, end: dat
         w.writerow(CSV_HEADER)
         chunk_start = start
         while chunk_start <= end:
-            nxt = (chunk_start.replace(day=1) + timedelta(days=32)).replace(day=1)
+            nxt = (date(chunk_start.year + 1, 1, 1) if timeframe == "1Day" else
+                   (chunk_start.replace(day=1) + timedelta(days=32)).replace(day=1))
             chunk_end = min(end, nxt - timedelta(days=1))
-            bars = sorted(client.iter_bars(symbols, chunk_start, chunk_end, feed),
+            bars = sorted(client.iter_bars(symbols, chunk_start, chunk_end, feed,
+                                           timeframe=timeframe, asof=asof),
                           key=lambda b: (b.ts, b.symbol))
+            if last_session:                 # the ticker may since belong to someone else
+                bars = [b for b in bars if b.ts.date() <= last_session.get(b.symbol, date.max)]
             for b in bars:
                 w.writerow([b.symbol, b.ts.isoformat(), b.open, b.high, b.low, b.close, b.volume])
             rows += len(bars)
@@ -187,7 +204,8 @@ def download_csv(client: AlpacaClient, symbols: list[str], start: date, end: dat
     make_private(tmp)
     tmp.replace(out)
     manifest = {
-        "source": "alpaca", "feed": feed, "symbols": symbols,
+        "source": "alpaca", "feed": feed, "symbols": symbols, "timeframe": timeframe,
+        "asof": asof.isoformat() if asof else None,
         "start": start.isoformat(), "end": end.isoformat(), "rows": rows,
         "rejected_bars": client.rejected_bars,
         "sha256": sha256_file(out),

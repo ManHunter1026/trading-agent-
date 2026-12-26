@@ -53,6 +53,20 @@ class RiskConfig:
 
 
 @dataclass
+class SwingConfig:
+    """Multi-day strategy on daily bars (--strategy swing, see swing.py)."""
+    signal_weights: dict[str, float] = field(default_factory=lambda: {"momentum_12_1": 1.0})
+    holdings: int = 20                 # equal-sized positions
+    keep_rank: int = 40                # sell only once a stock falls below this rank
+    rebalance: str = "monthly"         # or "weekly"
+    market_filter: bool = False        # hold cash while the whole list is below its 200-day average
+    max_position_pct: float = 10.0     # trim a winner that grows past this % of equity
+    disaster_stop_pct: float = 25.0    # per-position stop below the entry decision price
+    max_drawdown_pct: float = 25.0     # sell everything and halt past this loss from the peak
+    cash_buffer_pct: float = 3.0       # cash held back per buy in case it opens higher
+
+
+@dataclass
 class GuardConfig:
     """Last line of defence at the execution desk, independent of the risk manager."""
     kill_switch_file: str = "KILL_SWITCH"   # if this file exists: halt and flatten everything
@@ -79,6 +93,7 @@ class FirmConfig:
     risk: RiskConfig = field(default_factory=RiskConfig)
     gate: GateConfig = field(default_factory=GateConfig)
     guard: GuardConfig = field(default_factory=GuardConfig)
+    swing: SwingConfig = field(default_factory=SwingConfig)
 
     @classmethod
     def for_profile(cls, name: str, strategy: str = "fast") -> "FirmConfig":
@@ -117,6 +132,9 @@ class FirmConfig:
 # Trading styles. "fast" is the original: every setting at its default.
 STRATEGIES: dict[str, dict] = {
     "fast": {"description": "Minute-by-minute signals, tight stops, many trades.", "settings": {}},
+    "swing": {"description": "Daily bars, a wide list of stocks, held for weeks (see SwingConfig).",
+              "settings": {"swing": {"signal_weights": {"low_volatility": 1.0},
+                                     "market_filter": True}}},
     "slow": {
         "description": ("One entry per stock per day at most, decided every 30 minutes, "
                         "wide stop, held until the close."),

@@ -47,6 +47,17 @@ sessions of history before `daily_trend` votes. `gap_fade` is available but not 
 python3 -m tradingfirm.run --csv data/bars.csv --strategy slow --profile india_lrs
 ```
 
+`--strategy swing` works on daily bars: it holds up to 20 stocks from a wide list for weeks, overnight,
+re-ranked monthly. The preset holds the least volatile stocks and moves to cash while the whole list is
+below its 200-day average. It is long-only and never borrows, so both account profiles trade it the same way.
+Judge it against simply holding SPY, not just against zero.
+
+```bash
+python3 -m tradingfirm.download --symbols sp100_2016 --asof 2016-01-04 --timeframe 1Day \
+    --start 2016-01-01 --end 2021-12-31 --out data/daily.csv
+python3 -m tradingfirm.run --strategy swing --csv data/daily.csv --trade-from 2017-01-03
+```
+
 Each run writes `reports/paper_<time>/` containing `summary.json`, `trades.csv` and `journal.jsonl` (every proposal, risk decision, order, fill and trade, with reasons).
 
 ## The live-trading gate

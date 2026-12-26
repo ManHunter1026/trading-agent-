@@ -10,12 +10,17 @@ import argparse
 import sys
 from datetime import date
 
+from .data.universes import LAST_SESSION, UNIVERSES
 from .data.alpaca import AlpacaClient, AlpacaError, download_csv
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Download Alpaca 1-minute bars to CSV.")
-    p.add_argument("--symbols", default="AAPL,MSFT,NVDA,AMZN,TSLA")
+    p.add_argument("--symbols", default="AAPL,MSFT,NVDA,AMZN,TSLA",
+                   help=f"comma list, or a named list: {', '.join(UNIVERSES)}")
+    p.add_argument("--timeframe", default="1Min", choices=["1Min", "1Day"])
+    p.add_argument("--asof", type=date.fromisoformat,
+                   help="read tickers as they were on this date (for renamed companies)")
     p.add_argument("--start", required=True, type=date.fromisoformat)
     p.add_argument("--end", required=True, type=date.fromisoformat)
     p.add_argument("--feed", default="sip", choices=["sip", "iex"])
@@ -24,14 +29,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.end < args.start:
         p.error("--end is before --start")
 
-    symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+    symbols = list(UNIVERSES.get(args.symbols, ())) or [
+        s.strip().upper() for s in args.symbols.split(",") if s.strip()]
 
     def progress(a, b, n):
         print(f"  {a} .. {b}: {n:,} bars", file=sys.stderr)
 
     try:
         rows = download_csv(AlpacaClient(), symbols, args.start, args.end, args.out,
-                            args.feed, progress)
+                            args.feed, progress, args.timeframe, args.asof,
+                            LAST_SESSION.get(args.symbols))
     except AlpacaError as e:
         print(f"Download failed: {e}", file=sys.stderr)
         return 1
