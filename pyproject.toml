@@ -1,0 +1,12 @@
+[project]
+name = "tradingfirm"
+version = "0.1.0"
+description = "Multi-agent day-trading firm (paper trading first)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+tradingfirm = "tradingfirm.run:main"
