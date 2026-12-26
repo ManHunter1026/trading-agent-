@@ -15,7 +15,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .brokers import LiveBroker, LiveTradingBlocked
-from .config import FirmConfig
+from .config import PROFILES, FirmConfig
 from .data import CSVFeed, SyntheticFeed
 from .firm import TradingFirm
 from .models import GateResult
@@ -27,7 +27,9 @@ def _fmt(v) -> str:
     return str(v)
 
 
-def print_report(firm: TradingFirm, metrics: dict, gate: GateResult) -> None:
+def print_report(firm: TradingFirm, metrics: dict, gate: GateResult, profile: str = "") -> None:
+    if profile:
+        print(f"\n=== Account profile: {profile} ===\n  {PROFILES[profile]['description']}")
     print("\n=== Desks ===")
     for d in firm.desks:
         print(f"  {d.name:<17} {d.role}")
@@ -76,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--csv", help="replay intraday bars from this CSV instead of synthetic data")
     p.add_argument("--start", type=date.fromisoformat, help="first date to replay (CSV)")
     p.add_argument("--end", type=date.fromisoformat, help="last date to replay (CSV)")
+    p.add_argument("--profile", default="uk_us", choices=sorted(PROFILES),
+                   help="account profile: what the account may do (default uk_us)")
     p.add_argument("--config", help="JSON config overrides (see config.py)")
     p.add_argument("--out", default="reports", help="directory for run reports")
     p.add_argument("--live", action="store_true",
@@ -83,7 +87,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--track-record", help="summary.json of a paper run to check for --live")
     args = p.parse_args(argv)
 
-    cfg = FirmConfig.load(args.config) if args.config else FirmConfig()
+    cfg = (FirmConfig.load(args.config, args.profile) if args.config
+           else FirmConfig.for_profile(args.profile))
 
     if args.live:
         if not args.track_record:
@@ -117,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
           file=sys.stderr)
     metrics = firm.run(feed, on_day=progress)
     gate = firm.compliance.gate()
-    print_report(firm, metrics, gate)
+    print_report(firm, metrics, gate, args.profile)
     write_reports(run_dir, firm, metrics, gate, args)
     print(f"Reports written to {run_dir}/ (summary.json, trades.csv, journal.jsonl)")
     return 0
