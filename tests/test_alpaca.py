@@ -2,13 +2,13 @@ import io
 import json
 import urllib.error
 import urllib.parse
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 import pytest
 
 from tradingfirm.config import FirmConfig
 from tradingfirm.data import CSVFeed
-from tradingfirm.data.alpaca import AlpacaClient, AlpacaError, download_csv
+from tradingfirm.data.alpaca import AlpacaClient, AlpacaError, download_csv, session_close
 from tradingfirm.firm import TradingFirm
 
 
@@ -109,3 +109,24 @@ def test_download_then_replay_through_the_firm(tmp_path):
     firm = TradingFirm(FirmConfig())
     m = firm.run(CSVFeed(out))
     assert m["trading_days"] == 2 and not firm.broker.positions
+
+
+def test_after_hours_bars_are_dropped_on_early_close_days():
+    fake = FakeAlpaca([{"bars": {"X": [raw("2026-11-27T17:59:00Z", 1),     # 12:59 ET
+                                       raw("2026-11-27T18:00:00Z", 2)]}}])  # 13:00 ET after hours
+    day = date(2026, 11, 27)
+    bars = list(AlpacaClient("i", "s", opener=fake).iter_bars(["X"], day, day))
+    assert [b.ts for b in bars] == [datetime(2026, 11, 27, 12, 59)]
+
+
+@pytest.mark.parametrize("day, close", [
+    (date(2024, 11, 29), time(13)),   # day after Thanksgiving, latest possible date
+    (date(2029, 11, 23), time(13)),   # ... and earliest
+    (date(2024, 11, 22), time(16)),   # ordinary Friday the week before
+    (date(2025, 7, 3), time(13)),     # Thursday before a Friday July 4
+    (date(2026, 7, 2), time(16)),     # July 3 is the holiday that year; July 2 is a full day
+    (date(2026, 12, 24), time(13)),
+    (date(2026, 12, 23), time(16)),
+])
+def test_session_close(day, close):
+    assert session_close(day) == close

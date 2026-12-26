@@ -31,7 +31,7 @@ from ..models import Bar
 
 DATA_URL = "https://data.alpaca.markets/v2/stocks/bars"
 NY = ZoneInfo("America/New_York")
-REGULAR_OPEN, REGULAR_CLOSE = time(9, 30), time(16, 0)
+REGULAR_OPEN, REGULAR_CLOSE, EARLY_CLOSE = time(9, 30), time(16, 0), time(13, 0)
 CSV_HEADER = ["symbol", "timestamp", "open", "high", "low", "close", "volume"]
 
 
@@ -39,10 +39,24 @@ class AlpacaError(RuntimeError):
     pass
 
 
+def session_close(day: date) -> time:
+    """Regular-session close in New York time, from the NYSE's standing 13:00 rules:
+    July 3, the day after Thanksgiving, and Christmas Eve. On a Friday, July 3 and
+    Dec 24 are the observed holiday (market shut), so only Mon-Thu are half days.
+    One-off unscheduled early closes are not covered."""
+    md = (day.month, day.day)
+    if md in ((7, 3), (12, 24)) and day.weekday() <= 3:
+        return EARLY_CLOSE
+    # Thanksgiving is the 4th Thursday (22nd-28th), so the Friday after is the 23rd-29th.
+    if day.month == 11 and day.weekday() == 4 and 23 <= day.day <= 29:
+        return EARLY_CLOSE
+    return REGULAR_CLOSE
+
+
 def to_session_bar(symbol: str, raw: dict) -> Bar | None:
     """Alpaca bar (UTC) -> Bar in naive New York time; None outside regular hours."""
     ts = datetime.fromisoformat(raw["t"].replace("Z", "+00:00")).astimezone(NY)
-    if not (REGULAR_OPEN <= ts.time() < REGULAR_CLOSE):
+    if not (REGULAR_OPEN <= ts.time() < session_close(ts.date())):
         return None
     return Bar(symbol, ts.replace(tzinfo=None), float(raw["o"]), float(raw["h"]),
                float(raw["l"]), float(raw["c"]), float(raw["v"]))
