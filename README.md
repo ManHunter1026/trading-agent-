@@ -62,11 +62,18 @@ That is why profit factor, expectancy and drawdown are also required (see `test_
 For context, profitable day-trading systems typically win 40–60% of trades and make money because their wins are larger than their losses.
 The 95% target is configurable in `GateConfig.min_win_rate`.
 
+## Security and safety
+
+Keys come only from environment variables and are never logged or committed. Market data is validated and fingerprinted. Orders pass two independent layers of limits. A `KILL_SWITCH` file stops everything. Details and the leaked-key procedure are in [SECURITY.md](SECURITY.md).
+
+In every new clone, enable the secret-blocking pre-commit hook: `git config core.hooksPath .githooks`
+
 ## Status and honest caveats
 
 - The three analysts are simple starter strategies. On the bundled synthetic data they **lose money** after costs, and that is expected: random-walk data has no edge to find.
 - Synthetic data only tests the plumbing. Real evaluation needs real intraday data (CSV replay now; a live paper feed next), tested out-of-sample.
-- Nothing here is financial advice. Day trading real money carries real risk of loss. In the US, margin accounts under $25k are also limited by the pattern-day-trader rule.
+- Nothing here is financial or tax advice. Day trading real money carries real risk of loss.
+- The US $25k pattern-day-trader minimum was replaced by intraday margin rules (SEC approval April 2026, effective June 2026; brokers phase in until October 2027).
 
 ## Roadmap
 1. ~~Historical data from Alpaca~~ (done: `tradingfirm.download`). Next: a broker paper-trading API feed (e.g. Alpaca or IBKR paper).

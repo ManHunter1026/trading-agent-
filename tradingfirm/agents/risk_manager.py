@@ -25,6 +25,7 @@ class RiskManager(Agent):
         self.day_start_equity = account.equity()
         self.bar_index = 0
         self.session_len = 0
+        self.day_buy_notional = 0.0
         bus.subscribe("proposal", self.review)
         bus.subscribe("trade", self._on_trade)
 
@@ -32,6 +33,7 @@ class RiskManager(Agent):
         self.halted = False
         self.day_start_equity = self.account.equity()
         self.session_len = session_len
+        self.day_buy_notional = 0.0
 
     def set_clock(self, bar_index: int) -> None:
         self.bar_index = bar_index
@@ -73,6 +75,8 @@ class RiskManager(Agent):
 
         if self.halted:
             return RiskDecision(p, False, reason="desk halted: daily loss limit")
+        if p.direction < 0 and not self.cfg.allow_short:
+            return RiskDecision(p, False, reason="short selling not allowed for this account")
         if self.bar_index >= self.session_len - self.cfg.no_new_entries_last_bars:
             return RiskDecision(p, False, reason="too close to the close")
         if p.symbol in acct.positions or acct.has_pending(p.symbol):
@@ -91,6 +95,13 @@ class RiskManager(Agent):
         qty = min(qty, math.floor(equity * self.cfg.max_position_pct / 100 / p.ref_price))
         room = equity * self.cfg.max_gross_exposure_pct / 100 - acct.gross_exposure()
         qty = min(qty, math.floor(max(room, 0) / p.ref_price))
+        if self.cfg.cash_account:
+            # The firm is flat overnight, so the day's starting equity is settled cash.
+            # Sale proceeds settle T+1 and cannot fund another buy the same day.
+            settled_left = self.day_start_equity - self.day_buy_notional
+            qty = min(qty, math.floor(max(settled_left, 0) / p.ref_price))
         if qty < 1:
             return RiskDecision(p, False, reason="size rounds to zero under limits")
+        if self.cfg.cash_account and p.direction > 0:
+            self.day_buy_notional += qty * p.ref_price
         return RiskDecision(p, True, qty, f"risking ${risk_dollars:,.0f}")

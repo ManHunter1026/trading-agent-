@@ -11,6 +11,9 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from ..models import Bar
+from .validation import DataQualityError, bar_problem
+
+REQUIRED_COLUMNS = ("symbol", "timestamp", "open", "high", "low", "close")
 
 Session = tuple[date, list[dict[str, Bar]]]
 
@@ -66,28 +69,62 @@ class SyntheticFeed:
 
 class CSVFeed:
     """Intraday bars from a CSV with columns: symbol,timestamp,open,high,low,close,volume
-    (timestamp in ISO format, e.g. 2026-01-05T09:30:00). Use this to replay real data."""
+    (timestamp in ISO format, e.g. 2026-01-05T09:30:00). Use this to replay real data.
+
+    Every row is validated. Bad rows (unparseable, impossible prices, bad symbols,
+    duplicates) are skipped and counted in `self.rejected`; if more than
+    `max_bad_fraction` of the rows are bad, the file is refused outright."""
 
     def __init__(self, path: str | Path, symbols: list[str] | None = None,
-                 start: date | None = None, end: date | None = None):
+                 start: date | None = None, end: date | None = None,
+                 max_bad_fraction: float = 0.01):
         self.path = Path(path)
         self.symbols = symbols
         self.start = start          # inclusive date filters, for in-/out-of-sample splits
         self.end = end
+        self.max_bad_fraction = max_bad_fraction
+        self.rejected: dict[str, int] = {}
+        self.rows_read = 0
+
+    def _reject(self, reason: str) -> None:
+        self.rejected[reason] = self.rejected.get(reason, 0) + 1
 
     def __iter__(self) -> Iterator[Session]:
+        self.rejected, self.rows_read = {}, 0
         by_day: dict[date, dict[datetime, dict[str, Bar]]] = defaultdict(lambda: defaultdict(dict))
         with self.path.open(newline="") as f:
-            for row in csv.DictReader(f):
-                sym = row["symbol"].strip().upper()
+            reader = csv.DictReader(f)
+            missing = set(REQUIRED_COLUMNS) - set(reader.fieldnames or [])
+            if missing:
+                raise DataQualityError(f"{self.path} is missing columns: {sorted(missing)}")
+            for row in reader:
+                self.rows_read += 1
+                try:
+                    sym = row["symbol"].strip().upper()
+                    ts = datetime.fromisoformat(row["timestamp"].strip())
+                    bar = Bar(sym, ts, float(row["open"]), float(row["high"]), float(row["low"]),
+                              float(row["close"]), float(row.get("volume") or 0))
+                except (ValueError, TypeError, AttributeError):
+                    self._reject("unparseable row")
+                    continue
                 if self.symbols and sym not in self.symbols:
                     continue
-                ts = datetime.fromisoformat(row["timestamp"])
                 if (self.start and ts.date() < self.start) or (self.end and ts.date() > self.end):
                     continue
-                by_day[ts.date()][ts][sym] = Bar(
-                    sym, ts, float(row["open"]), float(row["high"]), float(row["low"]),
-                    float(row["close"]), float(row.get("volume") or 0))
+                problem = bar_problem(bar)
+                if problem:
+                    self._reject(problem)
+                    continue
+                step = by_day[ts.date()][ts]
+                if sym in step:
+                    self._reject("duplicate bar")
+                    continue
+                step[sym] = bar
+        bad = sum(self.rejected.values())
+        if self.rows_read and bad / self.rows_read > self.max_bad_fraction:
+            raise DataQualityError(
+                f"{bad} of {self.rows_read} rows in {self.path} failed validation "
+                f"({self.rejected}); refusing to trade on this file")
         for day in sorted(by_day):
             stamps = by_day[day]
             yield day, [stamps[ts] for ts in sorted(stamps)]

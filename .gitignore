@@ -1,6 +1,16 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Bot output: may contain account/trade details
 reports/
-.env
 /data/
+
+# Secrets: never commit keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*
+KILL_SWITCH

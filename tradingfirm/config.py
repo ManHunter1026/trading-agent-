@@ -40,6 +40,17 @@ class RiskConfig:
     daily_loss_limit_pct: float = 2.0  # halt and flatten for the day past this
     no_new_entries_last_bars: int = 15
     min_price: float = 1.0
+    allow_short: bool = True           # False: long-only (e.g. Indian residents under LRS)
+    cash_account: bool = False         # True: no margin; a day's buys are capped at settled cash
+
+
+@dataclass
+class GuardConfig:
+    """Last line of defence at the execution desk, independent of the risk manager."""
+    kill_switch_file: str = "KILL_SWITCH"   # if this file exists: halt and flatten everything
+    max_order_notional_pct: float = 25.0    # no single new order above this % of equity
+    max_order_qty: int = 10_000             # hard share cap per order ("fat finger" check)
+    max_orders_per_minute: int = 20         # runaway-loop brake (well below SEBI's 10/sec)
 
 
 @dataclass
@@ -59,15 +70,27 @@ class FirmConfig:
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
     gate: GateConfig = field(default_factory=GateConfig)
+    guard: GuardConfig = field(default_factory=GuardConfig)
+
+    @classmethod
+    def for_profile(cls, name: str) -> "FirmConfig":
+        """Start from an account profile (see PROFILES)."""
+        if name not in PROFILES:
+            raise KeyError(f"unknown profile {name!r}; choose from {', '.join(PROFILES)}")
+        cfg = cls()
+        for section, values in PROFILES[name]["settings"].items():
+            for key, value in values.items():
+                setattr(getattr(cfg, section), key, value)
+        return cfg
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
-    def load(cls, path: str | Path) -> "FirmConfig":
-        """Load a JSON file; any key left out keeps its default."""
+    def load(cls, path: str | Path, profile: str | None = None) -> "FirmConfig":
+        """Load a JSON file on top of a profile (or the defaults)."""
         data = json.loads(Path(path).read_text())
-        cfg = cls()
+        cfg = cls.for_profile(profile) if profile else cls()
         for section in fields(cls):
             target = getattr(cfg, section.name)
             for key, value in data.get(section.name, {}).items():
@@ -76,3 +99,19 @@ class FirmConfig:
                 setattr(target, key, value)
         assert all(is_dataclass(getattr(cfg, f.name)) for f in fields(cls))
         return cfg
+
+
+# Account profiles: what the account is legally/practically allowed to do.
+# Not tax or legal advice - confirm with a broker and adviser before going live.
+PROFILES: dict[str, dict] = {
+    "uk_us": {
+        "description": "UK resident trading US stocks through a margin account: longs and shorts.",
+        "settings": {},
+    },
+    "india_lrs": {
+        "description": ("Indian resident trading US stocks under the Liberalised Remittance "
+                        "Scheme: no short selling, no margin (cash account)."),
+        "settings": {"risk": {"allow_short": False, "cash_account": True,
+                              "max_gross_exposure_pct": 100.0}},
+    },
+}

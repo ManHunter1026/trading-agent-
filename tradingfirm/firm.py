@@ -8,11 +8,13 @@ Per bar, in order:
   4. PM         - turns consensus into ideas.        -> proposal
   5. Risk       - approves/sizes/vetoes.             -> risk_decision, order
   6. Execution  - queues approved orders for the next bar.
-  7. Compliance - marks equity; risk checks the daily kill switch.
+  7. Compliance - marks equity; risk checks the daily kill switch; a human can
+                  halt everything by creating the KILL_SWITCH file.
 End of session: everything is flattened (a day-trading desk holds nothing overnight).
 """
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -33,12 +35,25 @@ class TradingFirm:
         self.analysts = [cls(self.bus, cfg.strategy) for cls in ALL_ANALYSTS]
         self.pm = PortfolioManager(self.bus, cfg.strategy)
         self.risk = RiskManager(self.bus, cfg.risk, self.broker)
-        self.execution = ExecutionTrader(self.bus, self.broker)
+        self.execution = ExecutionTrader(self.bus, self.broker, cfg.guard)
+        self._kill_announced = False
         self.compliance = ComplianceOfficer(self.bus, cfg.gate, self.broker.equity())
 
     @property
     def desks(self):
         return [self.data_desk, *self.analysts, self.pm, self.risk, self.execution, self.compliance]
+
+    def manual_kill_switch(self) -> bool:
+        """A human can stop the firm at any moment by creating the kill-switch file.
+        Trading stays halted while the file exists."""
+        path = self.cfg.guard.kill_switch_file
+        active = bool(path) and os.path.exists(path)
+        if active and not self._kill_announced:
+            self.bus.publish("risk_alert", {"event": "manual_kill_switch", "file": path}, "firm")
+            self._kill_announced = True
+        elif not active:
+            self._kill_announced = False
+        return active
 
     def run_session(self, day, steps) -> None:
         n = len(steps)
@@ -46,6 +61,8 @@ class TradingFirm:
         self.risk.start_session(n)
         for i, bars in enumerate(steps):
             self.risk.set_clock(i)
+            if self.manual_kill_switch():      # checked first, before any decision this minute
+                self.risk.halted = True
             for bar in bars.values():
                 self.execution.on_bar(bar)
             for bar in bars.values():
