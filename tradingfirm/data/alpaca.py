@@ -28,11 +28,26 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ..models import Bar
+from ..security import make_private, private_dir, redact, sha256_file
+from .validation import bar_problem
 
 DATA_URL = "https://data.alpaca.markets/v2/stocks/bars"
 NY = ZoneInfo("America/New_York")
 REGULAR_OPEN, REGULAR_CLOSE = time(9, 30), time(16, 0)
 CSV_HEADER = ["symbol", "timestamp", "open", "high", "low", "close", "volume"]
+ALLOWED_HOSTS = {"data.alpaca.markets"}
+MAX_RESPONSE_BYTES = 50 * 1024 * 1024
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib would re-send our API-key headers to wherever a redirect points.
+    Alpaca's data API never redirects, so treat any redirect as an error."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _default_opener():
+    return urllib.request.build_opener(_NoRedirect).open
 
 
 class AlpacaError(RuntimeError):
@@ -53,9 +68,17 @@ class AlpacaClient:
                  base_url: str = DATA_URL, opener=None, max_retries: int = 5):
         self.key_id = key_id if key_id is not None else os.environ.get("APCA_API_KEY_ID")
         self.secret = secret if secret is not None else os.environ.get("APCA_API_SECRET_KEY")
+        parsed = urllib.parse.urlparse(base_url)
+        if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
+            raise ValueError(f"refusing to send Alpaca keys to {parsed.scheme}://{parsed.hostname}; "
+                             f"allowed: https:// {sorted(ALLOWED_HOSTS)}")
         self.base_url = base_url
-        self._open = opener or urllib.request.urlopen
+        self._open = opener or _default_opener()
         self.max_retries = max_retries
+        self.rejected_bars = 0
+
+    def __repr__(self) -> str:          # never show keys in logs or tracebacks
+        return f"AlpacaClient(base_url={self.base_url!r}, key_id={'set' if self.key_id else 'unset'})"
 
     def _get(self, params: dict) -> dict:
         url = f"{self.base_url}?{urllib.parse.urlencode(params)}"
@@ -67,9 +90,21 @@ class AlpacaClient:
         for attempt in range(self.max_retries):
             try:
                 with self._open(urllib.request.Request(url, headers=headers), timeout=60) as r:
-                    return json.loads(r.read())
+                    raw = r.read(MAX_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    raise AlpacaError("response larger than the safety limit; refusing it")
+                try:
+                    page = json.loads(raw)
+                except ValueError as e:
+                    raise AlpacaError("Alpaca returned something that is not JSON") from e
+                if not isinstance(page, dict) or not isinstance(page.get("bars") or {}, dict):
+                    raise AlpacaError("unexpected response shape from Alpaca")
+                return page
             except urllib.error.HTTPError as e:
-                body = e.read().decode(errors="replace")[:300]
+                body = redact(e.read().decode(errors="replace")[:300], (self.key_id, self.secret))
+                if 300 <= e.code < 400:
+                    raise AlpacaError(f"Alpaca answered with a redirect ({e.code}); not following it "
+                                      "so the API keys are not sent elsewhere") from e
                 if e.code == 429 or e.code >= 500:          # rate limited / server hiccup
                     _time.sleep(min(2 ** attempt, 30))
                     continue
@@ -98,10 +133,17 @@ class AlpacaClient:
         while True:
             page = self._get(params)
             for sym, bars in (page.get("bars") or {}).items():
+                if sym not in symbols:
+                    raise AlpacaError(f"Alpaca returned a symbol that was not requested: {sym[:12]!r}")
                 for raw in bars:
-                    bar = to_session_bar(sym, raw)
-                    if bar is not None:
+                    try:
+                        bar = to_session_bar(sym, raw)
+                    except (KeyError, TypeError, ValueError) as e:
+                        raise AlpacaError(f"malformed bar from Alpaca for {sym}") from e
+                    if bar is not None and bar_problem(bar) is None:
                         yield bar
+                    elif bar is not None:
+                        self.rejected_bars += 1
             token = page.get("next_page_token")
             if not token:
                 return
@@ -113,7 +155,8 @@ def download_csv(client: AlpacaClient, symbols: list[str], start: date, end: dat
     """Fetch bars and write them to `out` (CSVFeed format). Returns rows written.
     Fetches one month at a time so a failure loses at most a month of work."""
     out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    if not out.parent.exists():          # only lock down a folder we create ourselves
+        private_dir(out.parent)
     tmp = out.with_suffix(out.suffix + ".part")
     rows = 0
     with tmp.open("w", newline="") as f:
@@ -131,5 +174,21 @@ def download_csv(client: AlpacaClient, symbols: list[str], start: date, end: dat
             if progress:
                 progress(chunk_start, chunk_end, len(bars))
             chunk_start = chunk_end + timedelta(days=1)
+    make_private(tmp)
     tmp.replace(out)
+    manifest = {
+        "source": "alpaca", "feed": feed, "symbols": symbols,
+        "start": start.isoformat(), "end": end.isoformat(), "rows": rows,
+        "rejected_bars": client.rejected_bars,
+        "sha256": sha256_file(out),
+        "downloaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    manifest_path = manifest_path_for(out)
+    manifest_path.write_text(json.dumps(manifest, indent=2))
+    make_private(manifest_path)
     return rows
+
+
+def manifest_path_for(csv_path: str | Path) -> Path:
+    p = Path(csv_path)
+    return p.with_name(p.name + ".manifest.json")

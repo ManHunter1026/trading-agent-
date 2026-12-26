@@ -45,6 +45,15 @@ class RiskConfig:
 
 
 @dataclass
+class GuardConfig:
+    """Last line of defence at the execution desk, independent of the risk manager."""
+    kill_switch_file: str = "KILL_SWITCH"   # if this file exists: halt and flatten everything
+    max_order_notional_pct: float = 25.0    # no single new order above this % of equity
+    max_order_qty: int = 10_000             # hard share cap per order ("fat finger" check)
+    max_orders_per_minute: int = 20         # runaway-loop brake (well below SEBI's 10/sec)
+
+
+@dataclass
 class GateConfig:
     """Criteria the paper track record must meet before live trading is even possible."""
     min_win_rate: float = 0.95         # the "accuracy" target
@@ -61,6 +70,7 @@ class FirmConfig:
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
     gate: GateConfig = field(default_factory=GateConfig)
+    guard: GuardConfig = field(default_factory=GuardConfig)
 
     @classmethod
     def for_profile(cls, name: str) -> "FirmConfig":
