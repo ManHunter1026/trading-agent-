@@ -55,8 +55,28 @@ Judge it against simply holding SPY, not just against zero.
 ```bash
 python3 -m tradingfirm.download --symbols sp100_2016 --asof 2016-01-04 --timeframe 1Day \
     --start 2016-01-01 --end 2021-12-31 --out data/daily.csv
-python3 -m tradingfirm.run --strategy swing --csv data/daily.csv --trade-from 2017-01-03
+python3 -m tradingfirm.download --symbols SPY --timeframe 1Day \
+    --start 2016-01-01 --end 2021-12-31 --out data/spy.csv
+python3 -m tradingfirm.run --strategy swing --csv data/daily.csv --trade-from 2017-01-03 --benchmark data/spy.csv
 ```
+
+This strategy has its own gate. The win-rate rule is off; instead it must beat SPY after costs **and**
+have a smaller worst drop, over at least 252 sessions and 20 trades. Profit factor, expectancy and the
+10% drawdown limit still apply. Without `--benchmark` the SPY checks fail.
+
+### Forward paper test
+
+`python3 -m tradingfirm.paper --dir paper_record` advances a simulated $100,000 account by every
+completed session since the last run. It places no broker orders. Finished days are never recalculated,
+a new record can't be backdated, and it refuses to continue if the strategy settings change.
+
+`.github/workflows/paper.yml` runs it after each US session and saves the record on the `paper-record`
+branch; open `STATUS.md` there to see how it is doing against SPY. To turn it on:
+
+1. Add the repository secrets `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (paper-account keys) under
+   Settings > Secrets and variables > Actions.
+2. Merge the workflow into the default branch (GitHub only runs schedules from there).
+3. Start the first run from Actions > Paper trading > Run workflow.
 
 Each run writes `reports/paper_<time>/` containing `summary.json`, `trades.csv` and `journal.jsonl` (every proposal, risk decision, order, fill and trade, with reasons).
 

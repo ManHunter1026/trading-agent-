@@ -5,6 +5,7 @@ __pycache__/
 # Bot output: may contain account/trade details
 reports/
 /data/
+/paper_record/
 
 # Secrets: never commit keys
 .env

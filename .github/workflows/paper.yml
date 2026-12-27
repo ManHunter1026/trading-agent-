@@ -1,0 +1,49 @@
+# Forward paper test (simulated money): processes each finished US session and saves the
+# record on the paper-record branch. Needs two repository secrets:
+# APCA_API_KEY_ID and APCA_API_SECRET_KEY. Only ever use paper-account keys here.
+name: Paper trading
+on:
+  schedule:
+    - cron: "17 11 * * 2-6"      # Tue-Sat morning in New York, for the previous session
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: paper-trading
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Open the record
+        run: |
+          code=0
+          git ls-remote --exit-code --heads origin paper-record || code=$?
+          if [ "$code" = 0 ]; then
+            git fetch origin paper-record
+            git worktree add -B paper-record paper_record FETCH_HEAD
+          elif [ "$code" = 2 ]; then
+            git worktree add --orphan -b paper-record paper_record
+          else
+            exit "$code"
+          fi
+      - name: Process new sessions
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+        run: python3 -m tradingfirm.paper --dir paper_record
+      - name: Save the record
+        working-directory: paper_record
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Paper record $(tail -n 1 daily.csv | cut -d, -f1)"
+          git push origin paper-record
+          cat STATUS.md >> "$GITHUB_STEP_SUMMARY"

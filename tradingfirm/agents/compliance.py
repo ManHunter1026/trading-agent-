@@ -11,6 +11,14 @@ from ..models import GateCheck, GateResult, Trade
 from .base import Agent
 
 
+def max_drawdown(equity_curve: list[float], starting_equity: float) -> float:
+    peak, worst = starting_equity, 0.0
+    for e in equity_curve:
+        peak = max(peak, e)
+        worst = max(worst, (peak - e) / peak if peak else 0.0)
+    return worst
+
+
 def compute_metrics(trades: list[Trade], equity_curve: list[float],
                     daily_equity: list[tuple[date, float]], starting_equity: float) -> dict:
     n = len(trades)
@@ -18,10 +26,7 @@ def compute_metrics(trades: list[Trade], equity_curve: list[float],
     losses = [t.pnl for t in trades if t.pnl <= 0]
     gross_win, gross_loss = sum(wins), -sum(losses)
 
-    peak, max_dd = starting_equity, 0.0
-    for e in equity_curve:
-        peak = max(peak, e)
-        max_dd = max(max_dd, (peak - e) / peak if peak else 0.0)
+    max_dd = max_drawdown(equity_curve, starting_equity)
 
     rets = []
     prev = starting_equity
@@ -70,6 +75,14 @@ def evaluate_gate(m: dict, cfg: GateConfig) -> GateResult:
         GateCheck("max_drawdown_pct", m["max_drawdown_pct"], cfg.max_drawdown_pct,
                   m["max_drawdown_pct"] <= cfg.max_drawdown_pct, "<="),
     )
+    if cfg.beat_benchmark:
+        # Without benchmark data both checks fail: a missing yardstick must not unlock anything.
+        ours, theirs = m["return_pct"], m.get("benchmark_return_pct")
+        drop, their_drop = m["max_drawdown_pct"], m.get("benchmark_max_drawdown_pct")
+        lead = 0.0 if theirs is None else ours - theirs
+        checks += (GateCheck("lead_over_spy_pct", lead, 0.0, lead > 0, ">"),
+                   GateCheck("drop_below_spy_pct", drop, their_drop or 0.0,
+                             their_drop is not None and drop < their_drop, "<"))
     return GateResult(all(c.passed for c in checks), checks)
 
 
@@ -84,6 +97,7 @@ class ComplianceOfficer(Agent):
         self.trades: list[Trade] = []
         self.equity_curve: list[float] = []
         self.daily_equity: list[tuple[date, float]] = []
+        self.benchmark_equity: list[float] = []      # same money simply held in SPY, per day
         bus.subscribe("trade", self.trades.append)
 
     def mark(self, equity: float) -> None:
@@ -95,8 +109,13 @@ class ComplianceOfficer(Agent):
                                     "trades_to_date": len(self.trades)})
 
     def metrics(self) -> dict:
-        return compute_metrics(self.trades, self.equity_curve, self.daily_equity,
-                               self.starting_equity)
+        m = compute_metrics(self.trades, self.equity_curve, self.daily_equity,
+                            self.starting_equity)
+        if self.benchmark_equity:
+            start, curve = self.starting_equity, self.benchmark_equity
+            m["benchmark_return_pct"] = (curve[-1] / start - 1) * 100
+            m["benchmark_max_drawdown_pct"] = max_drawdown(curve, start) * 100
+        return m
 
     def gate(self) -> GateResult:
         return evaluate_gate(self.metrics(), self.cfg)

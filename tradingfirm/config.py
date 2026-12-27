@@ -84,6 +84,7 @@ class GateConfig:
     min_profit_factor: float = 1.5
     min_expectancy: float = 0.0        # average net $ per trade must exceed this
     max_drawdown_pct: float = 10.0
+    beat_benchmark: bool = False       # also require a higher return and a smaller drop than SPY
 
 
 @dataclass
@@ -134,7 +135,11 @@ STRATEGIES: dict[str, dict] = {
     "fast": {"description": "Minute-by-minute signals, tight stops, many trades.", "settings": {}},
     "swing": {"description": "Daily bars, a wide list of stocks, held for weeks (see SwingConfig).",
               "settings": {"swing": {"signal_weights": {"low_volatility": 1.0},
-                                     "market_filter": True}}},
+                                     "market_filter": True},
+                           # A win rate says little about positions held for months. Beating
+                           # SPY over at least a year is what matters.
+                           "gate": {"beat_benchmark": True, "min_win_rate": 0.0,
+                                    "min_trades": 20, "min_trading_days": 252}}},
     "slow": {
         "description": ("One entry per stock per day at most, decided every 30 minutes, "
                         "wide stop, held until the close."),

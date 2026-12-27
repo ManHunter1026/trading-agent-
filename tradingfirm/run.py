@@ -42,8 +42,10 @@ def print_report(firm: TradingFirm, metrics: dict, gate: GateResult, profile: st
     print("\n=== Paper track record ===")
     for k in ("trading_days", "trades", "wins", "losses", "win_rate", "avg_win", "avg_loss",
               "profit_factor", "expectancy", "net_pnl", "return_pct", "max_drawdown_pct",
-              "sharpe_annualized", "final_equity"):
-        print(f"  {k:<18} {_fmt(metrics[k])}")
+              "sharpe_annualized", "final_equity", "benchmark_return_pct",
+              "benchmark_max_drawdown_pct"):
+        if k in metrics:
+            print(f"  {k:<18} {_fmt(metrics[k])}")
     print(f"  {'exit_reasons':<18} {metrics['exit_reasons']}")
     print("\n=== Live-trading gate (compliance) ===")
     for c in gate.checks:
@@ -114,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="trading style (default fast)")
     p.add_argument("--trade-from", type=date.fromisoformat,
                    help="swing only: earlier dates build price history but are not traded or scored")
+    p.add_argument("--benchmark", help="swing only: daily bars of SPY (one symbol) to judge the bot against")
     p.add_argument("--config", help="JSON config overrides (see config.py)")
     p.add_argument("--out", default="reports", help="directory for run reports")
     p.add_argument("--live", action="store_true",
@@ -123,8 +126,8 @@ def main(argv: list[str] | None = None) -> int:
     swing = args.strategy == "swing"
     if swing and not args.csv:
         p.error("--strategy swing needs --csv with daily bars")
-    if args.trade_from and not swing:
-        p.error("--trade-from only works with --strategy swing")
+    if (args.trade_from or args.benchmark) and not swing:
+        p.error("--trade-from and --benchmark only work with --strategy swing")
 
     cfg = (FirmConfig.load(args.config, args.profile, args.strategy) if args.config
            else FirmConfig.for_profile(args.profile, args.strategy))
@@ -149,10 +152,17 @@ def main(argv: list[str] | None = None) -> int:
     feed = CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
         else SyntheticFeed(symbols, args.days, args.seed)
 
-    data_info = None
+    data_info = benchmark = None
     if args.csv:
         try:
             data_info = verify_data_file(Path(args.csv))
+            if args.benchmark:
+                data_info["benchmark"] = verify_data_file(Path(args.benchmark))
+                benchmark = {}
+                for day, (bars, *more) in CSVFeed(args.benchmark):
+                    if more or len(bars) != 1:
+                        raise DataQualityError("--benchmark needs daily bars of a single symbol")
+                    benchmark[day] = next(iter(bars.values()))
         except DataQualityError as e:
             print(f"Refusing to run: {e}", file=sys.stderr)
             return 4
@@ -161,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     private_dir(Path(args.out))
     private_dir(run_dir)
     journal = run_dir / "journal.jsonl"
-    firm = SwingFirm(cfg, journal, args.trade_from) if swing else TradingFirm(cfg, journal)
+    firm = SwingFirm(cfg, journal, args.trade_from, benchmark) if swing else TradingFirm(cfg, journal)
 
     def progress(day, f):
         print(f"  {day}  equity ${f.broker.equity():>12,.2f}  trades {len(f.compliance.trades):>4}",

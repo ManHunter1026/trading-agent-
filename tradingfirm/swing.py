@@ -182,7 +182,7 @@ class SwingFirm:
     DELISTED_AFTER = 5        # sessions without a bar before a holding is written off as gone
 
     def __init__(self, cfg: FirmConfig, journal_path: str | Path | None = None,
-                 trade_from: date | None = None):
+                 trade_from: date | None = None, benchmark: dict[date, Bar] | None = None):
         self.cfg = cfg
         self.trade_from = trade_from             # earlier sessions only build history
         self.bus = MessageBus(journal_path)
@@ -193,6 +193,7 @@ class SwingFirm:
         self.execution = ExecutionTrader(self.bus, self.broker, cfg.guard)
         self.compliance = ComplianceOfficer(self.bus, cfg.gate, self.broker.equity())
         self._period = None
+        self.benchmark = benchmark               # SPY by date, for the gate
 
     @property
     def desks(self):
@@ -202,6 +203,22 @@ class SwingFirm:
         period = day.isocalendar()[:2] if self.cfg.swing.rebalance == "weekly" else (day.year, day.month)
         new, self._period = period != self._period, period
         return new
+
+    def _mark_benchmark(self, day: date) -> None:
+        """Put the same money in SPY at the open after our first decision (when our own
+        first orders fill, with the same slippage) and hold it."""
+        if self.benchmark is None:
+            return
+        if day not in self.benchmark:
+            raise DataQualityError(f"no benchmark price for {day}")
+        curve, bar = self.compliance.benchmark_equity, self.benchmark[day]
+        if not curve:
+            curve.append(self.compliance.starting_equity)
+        elif len(curve) == 1:
+            curve.append(curve[0] * bar.close / (bar.open * (1 + self.cfg.broker.slippage_bps / 10_000)))
+        else:
+            previous = self.compliance.daily_equity[-1][0]
+            curve.append(curve[-1] * bar.close / self.benchmark[previous].close)
 
     def _close_out(self, sym: str, ts, reason: str) -> None:
         self.execution._report(*self.broker.flatten(sym, self.broker.last_price[sym], ts, reason))
@@ -229,6 +246,7 @@ class SwingFirm:
             if self._new_period(day):
                 desk.rebalance(self.ranking.rank() if self.ranking.market_ok() else [], ts)
             desk.buy_missing(bars, ts)
+        self._mark_benchmark(day)
         self.compliance.mark(self.broker.equity())
         self.compliance.close_day(day, self.broker.equity())
 

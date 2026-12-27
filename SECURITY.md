@@ -50,7 +50,7 @@ The checks are layered, so a bug in one desk can't bypass all of them:
 | Risk manager | Sizes each trade at 0.5% of equity at risk. Exposure, position count and price limits. No entries near the close. Daily-loss kill switch at −2%. Long-only and settled-cash rules in the `india_lrs` profile. |
 | Execution desk (independent of risk) | Rejects any new order over 10,000 shares or over 25% of equity, and more than 20 orders a minute. Orders that **reduce** a position are never blocked. |
 | Manual kill switch | Create a file named `KILL_SWITCH` in the folder the bot runs from. The bot halts new trades and closes every position in the next minute, and stays halted while the file exists. |
-| End of day | Everything is closed at the end of the session; nothing is held overnight. |
+| End of day | The intraday strategies close everything at the end of the session. The `swing` strategy holds overnight under its own limits: position cap, disaster stop, drawdown brake, no borrowing or shorting. |
 | Live-trading lock | Live trading needs a passed paper record, an acknowledgement environment variable and a human `--live` flag. No live broker is connected yet. |
 
 ```bash
