@@ -29,6 +29,7 @@ class StrategyConfig:
     })
     entry_threshold: float = 0.4       # weighted consensus needed to open
     exit_threshold: float = 0.4        # opposing consensus needed to close early
+    exit_when_signal_ends: bool = False  # also leave once the reason to be in the trade is gone
     stop_atr: float = 1.5
     target_atr: float = 3.0            # 0 = no target: hold until the stop or the close
     # Slow strategy (see STRATEGIES)
@@ -165,6 +166,21 @@ STRATEGIES: dict[str, dict] = {
                                "break of their opening range, flat by the close (see InPlayConfig)."),
                # No visible bid/ask gap, no trade
                "settings": {"inplay": {"limits": {"spread_bps": [0.0, None]}}}},
+    "index": {
+        "description": ("SPY and QQQ only, where trading costs almost nothing: follow unusually large moves "
+                        "of the day, checked every 30 minutes, flat by the close."),
+        "settings": {
+            "strategy": {
+                "analyst_weights": {"noise_area": 1.0}, "entry_threshold": 1.0, "exit_threshold": 1.0,
+                "exit_when_signal_ends": True, "decision_every_bars": 30, "daily_lookback": 14,
+                # Not part of the published rule: a far-away stop in case of a crash between two checks
+                "stop_on_daily_atr": True, "stop_atr": 2.0, "target_atr": 0.0,
+            },
+            "risk": {"max_open_positions": 2, "max_position_pct": 50.0, "risk_per_trade_pct": 2.0},
+            "guard": {"max_order_notional_pct": 55.0},
+            "broker": {"slippage_bps": 0.5},       # 2-3 cents a share; the usual gap is 1 cent
+        },
+    },
     "slow": {
         "description": ("One entry per stock per day at most, decided every 30 minutes, "
                         "wide stop, held until the close."),

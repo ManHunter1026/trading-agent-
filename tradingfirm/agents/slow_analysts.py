@@ -27,6 +27,22 @@ class NoiseBreakoutAnalyst(SlowAnalyst):
         return self._signal(snap, direction, 1.0, f"noise band {lower:.2f}-{upper:.2f}")
 
 
+class NoiseAreaAnalyst(SlowAnalyst):
+    """The published intraday momentum rule for SPY (Zarattini, Aziz & Barbon, "Beat the Market",
+    2024): outside the band of usual moves AND on the right side of the day's average price."""
+    name = "noise_area"
+    role = "Index momentum: unusually large moves of the whole market"
+
+    def analyze(self, snap):
+        if snap.typical_move is None or snap.prev_close is None:
+            return None
+        upper = max(max(snap.day_open, snap.prev_close) * (1 + snap.typical_move), snap.vwap)
+        lower = min(min(snap.day_open, snap.prev_close) * (1 - snap.typical_move), snap.vwap)
+        price = snap.bar.close
+        direction = 1 if price > upper else -1 if price < lower else 0
+        return self._signal(snap, direction, 1.0, f"outside {lower:.2f}-{upper:.2f}")
+
+
 class WideRangeAnalyst(SlowAnalyst):
     """Opening-range breakout, confirmed by VWAP."""
     name = "wide_range"
@@ -67,4 +83,4 @@ class GapFadeAnalyst(SlowAnalyst):
                             f"gap {gap / snap.day_atr:+.2f} daily ATR")
 
 
-SLOW_ANALYSTS = (NoiseBreakoutAnalyst, WideRangeAnalyst, DailyTrendAnalyst, GapFadeAnalyst)
+SLOW_ANALYSTS = (NoiseBreakoutAnalyst, NoiseAreaAnalyst, WideRangeAnalyst, DailyTrendAnalyst, GapFadeAnalyst)

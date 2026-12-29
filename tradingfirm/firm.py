@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 
 from .agents import (ALL_ANALYSTS, ComplianceOfficer, DataDesk, ExecutionTrader,
@@ -82,10 +83,20 @@ class TradingFirm:
         assert not self.broker.positions, "positions left open overnight"
         self.compliance.close_day(day, self.broker.equity())
 
-    def run(self, feed: Iterable[Session], on_day=None) -> dict:
+    def watch_session(self, steps) -> None:
+        """Learn from a day without trading it."""
+        self.data_desk.start_session(len(steps))
+        for bars in steps:
+            for bar in bars.values():
+                self.data_desk.on_bar(bar)
+        self.pm.forget()
+
+    def run(self, feed: Iterable[Session], on_day=None, trade_from: date | None = None) -> dict:
         try:
             for day, steps in feed:
-                if steps:
+                if steps and trade_from and day < trade_from:
+                    self.watch_session(steps)
+                elif steps:
                     self.run_session(day, steps)
                     if on_day:
                         on_day(day, self)

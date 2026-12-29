@@ -116,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--strategy", default="fast", choices=sorted(STRATEGIES),
                    help="trading style (default fast)")
     p.add_argument("--trade-from", type=date.fromisoformat,
-                   help="swing only: earlier dates build price history but are not traded or scored")
+                   help="swing and index: earlier dates build price history but are not traded or scored")
     p.add_argument("--benchmark", help="swing only: daily bars of SPY (one symbol) to judge the bot against")
     p.add_argument("--data-dir", default="data/inplay",
                    help="inplay only: folder filled by python3 -m tradingfirm.inplay.prepare")
@@ -131,8 +131,10 @@ def main(argv: list[str] | None = None) -> int:
         p.error("--strategy inplay picks its own stocks from --data-dir")
     if swing and not args.csv:
         p.error("--strategy swing needs --csv with daily bars")
-    if (args.trade_from or args.benchmark) and not swing:
-        p.error("--trade-from and --benchmark only work with --strategy swing")
+    if args.benchmark and not swing:
+        p.error("--benchmark only works with --strategy swing")
+    if args.trade_from and not (swing or args.strategy == "index"):
+        p.error("--trade-from only works with --strategy swing or index")
 
     cfg = (FirmConfig.load(args.config, args.profile, args.strategy) if args.config
            else FirmConfig.for_profile(args.profile, args.strategy))
@@ -152,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
             return 3
 
     symbols = [s.strip().upper() for s in (args.symbols or "").split(",") if s.strip()]
+    if not symbols and args.strategy == "index":
+        symbols = ["SPY", "QQQ"]
     if not symbols and not args.csv:
         symbols = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA"]
     feed = None if inplay else CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
@@ -192,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
             metrics, data_info = firm.compliance.metrics(), {
                 "source": "inplay", "path": args.data_dir, "sha256": firm.data_fingerprint}
         else:
-            metrics = firm.run(feed, on_day=progress)
+            metrics = firm.run(feed, progress) if swing else firm.run(feed, progress, args.trade_from)
     except DataQualityError as e:
         print(f"Refusing to trade: {e}", file=sys.stderr)
         return 4
