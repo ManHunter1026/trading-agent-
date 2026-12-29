@@ -92,6 +92,35 @@ collapsed are in it; volumes and ranges are adjusted only for splits that had al
 breakout and its stop fall in the same minute, the stop counts; and every trade pays the bid/ask gap
 that was really quoted for that stock at that time of day.
 
+After those costs the published rules lose money, so a Forecast desk makes the final choice. It is a small
+model (a weighted sum of the facts above) that learned from every stock in play of the past which facts go
+with a profit after costs. It trades the best forecasts and refuses expected losers. To teach it yourself:
+
+```bash
+python3 -m tradingfirm.inplay.learn --start 2021-01-04 --end 2023-12-29 --out model.json
+```
+
+### Index (`--strategy index`)
+
+SPY and QQQ only, because they cost almost nothing to trade. Every 30 minutes from 10:00 it asks whether
+the price has moved further from the open than it usually has by that time of day (the average of the last
+14 sessions). Further up: buy. Further down: sell short. Back inside: get out. Everything is sold by the
+close. The rules are those of Zarattini, Aziz & Barbon, *Beat the Market* (2024), without borrowing, plus a
+far-away safety stop.
+
+```bash
+python3 -m tradingfirm.download --symbols SPY,QQQ --start 2023-12-01 --end 2026-12-24 --out data/index.csv
+python3 -m tradingfirm.run --strategy index --csv data/index.csv --trade-from 2024-01-02 --profile uk_us
+```
+
+| After costs | 2021-2023 (used to choose it) | 2024-2026 (never seen, run once) |
+|---|---|---|
+| `uk_us` (buys and shorts) | +37.6%, worst drop 5.2%, profit factor 1.35 | +14.5%, worst drop 10.1%, profit factor 1.16 |
+| `india_lrs` (buys only) | +19.2%, worst drop 2.7%, profit factor 1.49 | +0.9%, worst drop 5.3%, profit factor 1.03 |
+| SPY, simply held | +28.9% | +61.3%, worst drop 18.7% |
+
+The unseen years are what counts: still positive, but much weaker, and chance alone can't be ruled out.
+
 ### Forward paper test
 
 `python3 -m tradingfirm.paper --dir paper_record` advances a simulated $100,000 account by every
