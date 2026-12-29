@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 
 from ..brokers.paper import PaperBroker
 from ..bus import MessageBus
@@ -26,6 +27,7 @@ class RiskManager(Agent):
         self.bar_index = 0
         self.session_len = 0
         self.day_buy_notional = 0.0
+        self.day_entries: Counter[str] = Counter()
         bus.subscribe("proposal", self.review)
         bus.subscribe("trade", self._on_trade)
 
@@ -34,6 +36,7 @@ class RiskManager(Agent):
         self.day_start_equity = self.account.equity()
         self.session_len = session_len
         self.day_buy_notional = 0.0
+        self.day_entries.clear()
 
     def set_clock(self, bar_index: int) -> None:
         self.bar_index = bar_index
@@ -81,6 +84,9 @@ class RiskManager(Agent):
             return RiskDecision(p, False, reason="too close to the close")
         if p.symbol in acct.positions or acct.has_pending(p.symbol):
             return RiskDecision(p, False, reason="already have exposure")
+        limit = self.cfg.max_entries_per_symbol_per_day
+        if limit and self.day_entries[p.symbol] >= limit:
+            return RiskDecision(p, False, reason="daily entry limit for this symbol")
         open_count = len(set(acct.positions) | {o.symbol for o in acct.pending})
         if open_count >= self.cfg.max_open_positions:
             return RiskDecision(p, False, reason="max open positions")
@@ -104,4 +110,5 @@ class RiskManager(Agent):
             return RiskDecision(p, False, reason="size rounds to zero under limits")
         if self.cfg.cash_account and p.direction > 0:
             self.day_buy_notional += qty * p.ref_price
+        self.day_entries[p.symbol] += 1
         return RiskDecision(p, True, qty, f"risking ${risk_dollars:,.0f}")

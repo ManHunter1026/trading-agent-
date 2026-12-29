@@ -28,6 +28,7 @@ Never give the bot a key that can withdraw or transfer money.
 - Keys are sent **only** to `https://data.alpaca.markets`. Any other address, or plain `http://`, is refused before a request is made.
 - **Redirects are refused.** Python would otherwise forward the key headers to wherever a redirect points.
 - Responses are size-capped (50 MB), must be valid JSON of the expected shape, and may only contain symbols that were requested.
+- The stocks-in-play team also reads public files from Cboe, FINRA, the SEC and Nasdaq (`inplay/outside_data.py`). These requests carry **no keys and nothing about you**, use `https` only, refuse redirects, and are size-capped. A file that does not look right is rejected. Tests: `tests/test_inplay.py`.
 - Every request has a 60-second timeout. Rate limits (HTTP 429) back off and retry; other errors stop.
 - **No third-party runtime dependencies.** The bot uses only Python's standard library, so there is no supply chain of packages to compromise. `pytest` is only used for testing.
 
@@ -40,6 +41,7 @@ Never give the bot a key that can withdraw or transfer money.
 - **Bad or duplicate rows are skipped and counted.** If more than 1% of a file is bad, the bot refuses to trade on it.
 - **Downloads are fingerprinted.** Each download writes `<file>.manifest.json` with a SHA-256 hash. A replay refuses a file that no longer matches its manifest (edited, corrupted or swapped).
 - **Every run records the hash of the data it used** in `summary.json`, so any result can be traced to the exact data behind it.
+- **The stocks-in-play team trades only on complete information.** If a required fact is missing, that stock is skipped. If a whole trading day is missing from a test, the run is refused.
 
 ## 4. Trading safety
 
@@ -50,7 +52,7 @@ The checks are layered, so a bug in one desk can't bypass all of them:
 | Risk manager | Sizes each trade at 0.5% of equity at risk. Exposure, position count and price limits. No entries near the close. Daily-loss kill switch at −2%. Long-only and settled-cash rules in the `india_lrs` profile. |
 | Execution desk (independent of risk) | Rejects any new order over 10,000 shares or over 25% of equity, and more than 20 orders a minute. Orders that **reduce** a position are never blocked. |
 | Manual kill switch | Create a file named `KILL_SWITCH` in the folder the bot runs from. The bot halts new trades and closes every position in the next minute, and stays halted while the file exists. |
-| End of day | Everything is closed at the end of the session; nothing is held overnight. |
+| End of day | The intraday strategies close everything at the end of the session. The `swing` strategy holds overnight under its own limits: position cap, disaster stop, drawdown brake, no borrowing or shorting. |
 | Live-trading lock | Live trading needs a passed paper record, an acknowledgement environment variable and a human `--live` flag. No live broker is connected yet. |
 
 ```bash

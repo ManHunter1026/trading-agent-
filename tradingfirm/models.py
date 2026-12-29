@@ -35,6 +35,13 @@ class Snapshot:
     atr: float | None
     opening_high: float | None     # opening-range high once the range is complete
     opening_low: float | None
+    # Daily context, from completed sessions only (None until there is enough history)
+    decision_point: bool = True    # may the PM act on this bar?
+    day_open: float = 0.0
+    prev_close: float | None = None
+    day_atr: float | None = None   # average daily true range
+    typical_move: float | None = None   # average |move from the open| by this minute
+    trend_mean: float | None = None     # average of recent daily closes
 
 
 @dataclass(frozen=True)
@@ -71,6 +78,8 @@ class Order:
     stop: float | None = None
     target: float | None = None
     id: int = 0
+    trigger: float | None = None   # wait until the price breaks this level (a "stop entry")
+    stop_distance: float | None = None   # with a trigger: set the stop this far from the real fill
 
 
 @dataclass(frozen=True)

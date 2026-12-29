@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 
 from .agents import (ALL_ANALYSTS, ComplianceOfficer, DataDesk, ExecutionTrader,
-                     PortfolioManager, RiskManager)
+                     PortfolioManager, RiskManager, SLOW_ANALYSTS)
 from .brokers import PaperBroker
 from .bus import MessageBus
 from .config import FirmConfig
@@ -32,7 +33,11 @@ class TradingFirm:
         self.bus = MessageBus(journal_path)
         self.broker = broker or PaperBroker(cfg.broker)
         self.data_desk = DataDesk(self.bus, cfg.strategy)
-        self.analysts = [cls(self.bus, cfg.strategy) for cls in ALL_ANALYSTS]
+        weights = cfg.strategy.analyst_weights
+        available = {a.name: a for a in (*ALL_ANALYSTS, *SLOW_ANALYSTS)}
+        if unknown := set(weights) - set(available):
+            raise ValueError(f"unknown analysts in analyst_weights: {sorted(unknown)}")
+        self.analysts = [a(self.bus, cfg.strategy) for name, a in available.items() if name in weights]
         self.pm = PortfolioManager(self.bus, cfg.strategy)
         self.risk = RiskManager(self.bus, cfg.risk, self.broker)
         self.execution = ExecutionTrader(self.bus, self.broker, cfg.guard)
@@ -78,10 +83,20 @@ class TradingFirm:
         assert not self.broker.positions, "positions left open overnight"
         self.compliance.close_day(day, self.broker.equity())
 
-    def run(self, feed: Iterable[Session], on_day=None) -> dict:
+    def watch_session(self, steps) -> None:
+        """Learn from a day without trading it."""
+        self.data_desk.start_session(len(steps))
+        for bars in steps:
+            for bar in bars.values():
+                self.data_desk.on_bar(bar)
+        self.pm.forget()
+
+    def run(self, feed: Iterable[Session], on_day=None, trade_from: date | None = None) -> dict:
         try:
             for day, steps in feed:
-                if steps:
+                if steps and trade_from and day < trade_from:
+                    self.watch_session(steps)
+                elif steps:
                     self.run_session(day, steps)
                     if on_day:
                         on_day(day, self)

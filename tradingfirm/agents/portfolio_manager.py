@@ -33,24 +33,32 @@ class PortfolioManager(Agent):
     def decide(self, positions: dict[str, Position], pending: set[str]) -> list[Proposal]:
         proposals = []
         for sym, snap in self._snaps.items():
+            if not snap.decision_point:
+                continue
+            unit = snap.day_atr if self.cfg.stop_on_daily_atr else snap.atr
             sigs = self._signals.get(sym, [])
             score = self.score(sigs)
             why = "; ".join(f"{s.source}:{s.direction:+d}({s.reason})" for s in sigs)
             pos = positions.get(sym)
             if pos is not None:
-                if score * pos.direction <= -self.cfg.exit_threshold:
-                    proposals.append(Proposal(sym, snap.ts, "exit", -pos.direction, score,
-                                              snap.bar.close, reason=f"consensus flipped: {why}"))
-            elif sym not in pending and abs(score) >= self.cfg.entry_threshold and snap.atr:
+                support = score * pos.direction
+                flipped = support <= -self.cfg.exit_threshold
+                if flipped or (self.cfg.exit_when_signal_ends and support < self.cfg.entry_threshold):
+                    proposals.append(Proposal(sym, snap.ts, "exit", -pos.direction, score, snap.bar.close,
+                                              reason=f"{'consensus flipped' if flipped else 'signal ended'}: {why}"))
+            elif sym not in pending and abs(score) >= self.cfg.entry_threshold and unit:
                 d = 1 if score > 0 else -1
                 price = snap.bar.close
                 proposals.append(Proposal(
                     sym, snap.ts, "enter", d, score, price,
-                    stop=price - d * self.cfg.stop_atr * snap.atr,
-                    target=price + d * self.cfg.target_atr * snap.atr,
+                    stop=price - d * self.cfg.stop_atr * unit,
+                    target=price + d * self.cfg.target_atr * unit if self.cfg.target_atr else None,
                     reason=why))
-        self._signals.clear()
-        self._snaps.clear()
+        self.forget()
         for p in proposals:
             self.publish("proposal", p)
         return proposals
+
+    def forget(self) -> None:
+        self._signals.clear()
+        self._snaps.clear()

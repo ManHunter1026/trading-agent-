@@ -15,12 +15,14 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .brokers import LiveBroker, LiveTradingBlocked
-from .config import PROFILES, FirmConfig
+from .config import PROFILES, STRATEGIES, FirmConfig
 from .data.alpaca import manifest_path_for
 from .data.validation import DataQualityError
 from .security import csv_safe, make_private, private_dir, sha256_file
 from .data import CSVFeed, SyntheticFeed
 from .firm import TradingFirm
+from .inplay.firm import InPlayFirm
+from .swing import SwingFirm
 from .models import GateResult
 
 
@@ -41,8 +43,10 @@ def print_report(firm: TradingFirm, metrics: dict, gate: GateResult, profile: st
     print("\n=== Paper track record ===")
     for k in ("trading_days", "trades", "wins", "losses", "win_rate", "avg_win", "avg_loss",
               "profit_factor", "expectancy", "net_pnl", "return_pct", "max_drawdown_pct",
-              "sharpe_annualized", "final_equity"):
-        print(f"  {k:<18} {_fmt(metrics[k])}")
+              "sharpe_annualized", "final_equity", "benchmark_return_pct",
+              "benchmark_max_drawdown_pct"):
+        if k in metrics:
+            print(f"  {k:<18} {_fmt(metrics[k])}")
     print(f"  {'exit_reasons':<18} {metrics['exit_reasons']}")
     print("\n=== Live-trading gate (compliance) ===")
     for c in gate.checks:
@@ -109,15 +113,31 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--end", type=date.fromisoformat, help="last date to replay (CSV)")
     p.add_argument("--profile", default="uk_us", choices=sorted(PROFILES),
                    help="account profile: what the account may do (default uk_us)")
+    p.add_argument("--strategy", default="fast", choices=sorted(STRATEGIES),
+                   help="trading style (default fast)")
+    p.add_argument("--trade-from", type=date.fromisoformat,
+                   help="swing and index: earlier dates build price history but are not traded or scored")
+    p.add_argument("--benchmark", help="swing only: daily bars of SPY (one symbol) to judge the bot against")
+    p.add_argument("--data-dir", default="data/inplay",
+                   help="inplay only: folder filled by python3 -m tradingfirm.inplay.prepare")
     p.add_argument("--config", help="JSON config overrides (see config.py)")
     p.add_argument("--out", default="reports", help="directory for run reports")
     p.add_argument("--live", action="store_true",
                    help="request live trading (refused unless the gate has passed)")
     p.add_argument("--track-record", help="summary.json of a paper run to check for --live")
     args = p.parse_args(argv)
+    swing, inplay = args.strategy == "swing", args.strategy == "inplay"
+    if inplay and (args.csv or args.symbols):
+        p.error("--strategy inplay picks its own stocks from --data-dir")
+    if swing and not args.csv:
+        p.error("--strategy swing needs --csv with daily bars")
+    if args.benchmark and not swing:
+        p.error("--benchmark only works with --strategy swing")
+    if args.trade_from and not (swing or args.strategy == "index"):
+        p.error("--trade-from only works with --strategy swing or index")
 
-    cfg = (FirmConfig.load(args.config, args.profile) if args.config
-           else FirmConfig.for_profile(args.profile))
+    cfg = (FirmConfig.load(args.config, args.profile, args.strategy) if args.config
+           else FirmConfig.for_profile(args.profile, args.strategy))
 
     if args.live:
         if not args.track_record:
@@ -134,15 +154,24 @@ def main(argv: list[str] | None = None) -> int:
             return 3
 
     symbols = [s.strip().upper() for s in (args.symbols or "").split(",") if s.strip()]
+    if not symbols and args.strategy == "index":
+        symbols = list(STRATEGIES["index"]["symbols"])
     if not symbols and not args.csv:
         symbols = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA"]
-    feed = CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
+    feed = None if inplay else CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
         else SyntheticFeed(symbols, args.days, args.seed)
 
-    data_info = None
+    data_info = benchmark = None
     if args.csv:
         try:
             data_info = verify_data_file(Path(args.csv))
+            if args.benchmark:
+                data_info["benchmark"] = verify_data_file(Path(args.benchmark))
+                benchmark = {}
+                for day, (bars, *more) in CSVFeed(args.benchmark):
+                    if more or len(bars) != 1:
+                        raise DataQualityError("--benchmark needs daily bars of a single symbol")
+                    benchmark[day] = next(iter(bars.values()))
         except DataQualityError as e:
             print(f"Refusing to run: {e}", file=sys.stderr)
             return 4
@@ -150,16 +179,24 @@ def main(argv: list[str] | None = None) -> int:
     run_dir = Path(args.out) / datetime.now().strftime("paper_%Y%m%d_%H%M%S")
     private_dir(Path(args.out))
     private_dir(run_dir)
-    firm = TradingFirm(cfg, journal_path=run_dir / "journal.jsonl")
+    journal = run_dir / "journal.jsonl"
+    if not inplay:
+        firm = SwingFirm(cfg, journal, args.trade_from, benchmark) if swing else TradingFirm(cfg, journal)
 
     def progress(day, f):
         print(f"  {day}  equity ${f.broker.equity():>12,.2f}  trades {len(f.compliance.trades):>4}",
               file=sys.stderr)
 
-    print(f"Paper trading {', '.join(symbols) or 'all symbols'} ({'CSV ' + args.csv if args.csv else f'synthetic, {args.days} days'})",
+    source = args.data_dir if inplay else f"CSV {args.csv}" if args.csv else f"synthetic, {args.days} days"
+    print(f"Paper trading {'the stocks in play' if inplay else ', '.join(symbols) or 'all symbols'} ({source})",
           file=sys.stderr)
     try:
-        metrics = firm.run(feed, on_day=progress)
+        if inplay:
+            firm = InPlayFirm.replay(cfg, args.data_dir, args.start, args.end, journal, progress)
+            metrics, data_info = firm.compliance.metrics(), {
+                "source": "inplay", "path": args.data_dir, "sha256": firm.data_fingerprint}
+        else:
+            metrics = firm.run(feed, progress) if swing else firm.run(feed, progress, args.trade_from)
     except DataQualityError as e:
         print(f"Refusing to trade: {e}", file=sys.stderr)
         return 4
