@@ -16,6 +16,7 @@ from pathlib import Path
 from ..config import InPlayConfig
 from ..data.alpaca import AlpacaClient, RateLimit
 from .market_data import MARKET, MarketData, Store
+from .outside_data import Web, download_all, download_funds
 from .scout import Scout, open_scout, wanted_openings
 
 FIRST_DAY = date(2020, 11, 1)       # ticker discovery always covers the same span
@@ -38,6 +39,8 @@ def _ranked(days: list[str]) -> dict[str, list[str]]:
 def prepare(root: str, start: date, end: date, cfg: InPlayConfig, workers: int = 4,
             per_minute: int = 185) -> None:
     store = Store(root)
+    if not store.has("funds"):
+        download_funds(Web(), store)
     data = MarketData(AlpacaClient(limit=RateLimit(per_minute)), store, cfg)
     tickers = data.tickers(FIRST_DAY, end)
     for year in range(start.year - 1, end.year + 1):
@@ -60,6 +63,11 @@ def prepare(root: str, start: date, end: date, cfg: InPlayConfig, workers: int =
     in_play = {d: names for d, names in ranked.items() if names}
     data.download_minutes(in_play)
     data.download_spreads(in_play)
+    everyday = [r[0] for year in range(start.year - 1, end.year + 1)
+                for r in store.load(f"daily/{year}")[MARKET] if r[0] <= end.isoformat()]
+    before = everyday.index(days[0])
+    download_all(store, everyday[max(0, before - cfg.lookback - 1):], in_play,
+                 lambda line: print(line, file=sys.stderr, flush=True))
 
 
 def main(argv: list[str] | None = None) -> int:

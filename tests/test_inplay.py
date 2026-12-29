@@ -346,6 +346,8 @@ def test_run_command_replays_the_store_and_refuses_gaps(market, tmp_path, capsys
     args = ["--strategy", "inplay", "--data-dir", str(market.root), "--out", str(tmp_path / "out")]
     market.save("daily/2021", {})
     market.save("splits/2021", {"splits": {}, "renamed": []})
+    assert main(args) == 4 and "no list of funds" in capsys.readouterr().err
+    market.save("funds", [])
     assert main(args) == 0
     out = capsys.readouterr().out
     assert "scout  " in out and "LOCKED" in out
@@ -452,3 +454,21 @@ def test_outside_web_client_is_https_only_limited_and_sends_no_keys(monkeypatch)
     replies[:] = [io.BytesIO(b"hello")]
     with pytest.raises(SourceUnavailable, match="larger"):
         web.fetch("https://cdn.finra.org/x")
+
+
+def test_a_source_that_is_down_is_skipped_quickly_and_reported(tmp_path, monkeypatch):
+    from tradingfirm.inplay import outside_data as o
+    asked = []
+
+    class Down:
+        def __init__(self, *a):
+            pass
+
+        def fetch(self, url):
+            asked.append(url)
+            raise SourceUnavailable("refused")
+    monkeypatch.setattr(o, "Web", Down)
+    lines = []
+    o.download_all(Store(tmp_path / "d"), DAYS, {TODAY: ["AAA"]}, lines.append)
+    assert len(lines) == 3 and all("skipped" in line for line in lines)
+    assert len(asked) == 5                              # one VIX, three FINRA days, one SEC: then it gives up

@@ -64,6 +64,34 @@ This strategy has its own gate. The win-rate rule is off; instead it must beat S
 have a smaller worst drop, over at least 252 sessions and 20 trades. Profit factor, expectancy and the
 10% drawdown limit still apply. Without `--benchmark` the SPY checks fail.
 
+### Stocks in play (`--strategy inplay`)
+
+A day-trading team. Each morning it ranks every liquid US stock by how unusual its first five minutes of
+volume are, takes the top of that list, and trades only if the price breaks out of its opening range.
+Everything is sold by the close. The base rules come from Zarattini, Barbon & Aziz, *A Profitable Day
+Trading Strategy For The U.S. Equity Market* (2024).
+
+| Desk | Checks | Source |
+|---|---|---|
+| Scout | Unusual opening volume, among stocks over $5 that trade 1M+ shares a day | Alpaca |
+| Direction, gap, pre-market, volatility | First candle, overnight gap, activity before the open, usual daily range | Alpaca |
+| Market | SPY's first minutes; the VIX fear index | Alpaca; Cboe |
+| Events | Company filings (8-K) since yesterday's close, with the exact time | SEC |
+| Short selling | Share of volume sold short, against its own average | FINRA |
+| Cost | The live gap between bid and ask | Alpaca |
+| Rules, limits | Short-sale rule, account limits, and the agreed range for each fact. A missing fact means no trade | |
+| Risk, execution, compliance | Size, stops, daily loss limit, flat by the close, the live-trading gate | |
+
+```bash
+python3 -m tradingfirm.inplay.prepare --start 2021-01-04 --end 2023-12-29    # about an hour, can be resumed
+python3 -m tradingfirm.run --strategy inplay --start 2021-01-04 --end 2023-12-29
+```
+
+What keeps the test honest: tickers are discovered from the price data itself, so companies that later
+collapsed are in it; volumes and ranges are adjusted only for splits that had already happened; if a
+breakout and its stop fall in the same minute, the stop counts; and every trade pays the bid/ask gap
+that was really quoted for that stock at that time of day.
+
 ### Forward paper test
 
 `python3 -m tradingfirm.paper --dir paper_record` advances a simulated $100,000 account by every

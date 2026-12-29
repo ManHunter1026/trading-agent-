@@ -240,5 +240,22 @@ def download_short_volume(web: Web, store: Store, days: Iterable[str], workers: 
             return day
         return None
     (store.root / "outside" / "short").mkdir(parents=True, exist_ok=True)
+    todo = [d for d in days if not store.has(f"outside/short/{d}")]
+    if todo and all(one(d) for d in todo[:3]):              # do not hammer a source that is down
+        raise SourceUnavailable("FINRA has no files for these days")
     with ThreadPoolExecutor(workers) as pool:
-        return [d for d in pool.map(one, days) if d]
+        return [d for d in pool.map(one, todo[3:]) if d]
+
+
+def download_all(store: Store, days: list[str], wanted: dict[str, list[str]], report: Callable[[str], None]) -> None:
+    """Every outside source for these days. One that is down is reported and skipped: its
+    facts stay unknown, and a team that needs them will not trade."""
+    jobs = {"VIX (Cboe)": lambda: download_vix(Web(), store),
+            "short selling (FINRA)": lambda: download_short_volume(Web(), store, days),
+            "company filings (SEC)": lambda: download_filings(Web(480), store, wanted, days)}   # SEC allows 600
+    for name, job in jobs.items():
+        try:
+            job()
+            report(f"  {name}: done")
+        except SourceUnavailable as e:
+            report(f"  {name}: skipped, {e}")

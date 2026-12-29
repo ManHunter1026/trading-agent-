@@ -5,6 +5,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from ..config import InPlayConfig
+from ..data.validation import DataQualityError
 from .market_data import DailyBook, Store
 
 
@@ -95,6 +96,7 @@ def wanted_openings(scout: Scout, days: list[str]) -> dict[str, list[str]]:
 
 
 def open_scout(store: Store, cfg: InPlayConfig, first_year: int, last_year: int) -> Scout:
+    if not store.has("funds"):
+        raise DataQualityError("no list of funds: the Scout could not tell a company from an ETF")
     book = DailyBook(store, range(first_year - 1, last_year + 1), cfg)
-    funds = set(store.load("funds")) if store.has("funds") else set()
-    return Scout(book, store, cfg, funds)
+    return Scout(book, store, cfg, set(store.load("funds")))
