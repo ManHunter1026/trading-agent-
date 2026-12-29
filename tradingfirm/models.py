@@ -78,6 +78,8 @@ class Order:
     stop: float | None = None
     target: float | None = None
     id: int = 0
+    trigger: float | None = None   # wait until the price breaks this level (a "stop entry")
+    stop_distance: float | None = None   # with a trigger: set the stop this far from the real fill
 
 
 @dataclass(frozen=True)

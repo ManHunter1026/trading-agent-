@@ -18,10 +18,12 @@ from __future__ import annotations
 import csv
 import json
 import os
+import threading
 import time as _time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -80,9 +82,25 @@ def to_session_bar(symbol: str, raw: dict) -> Bar | None:
                float(raw["l"]), float(raw["c"]), float(raw["v"]))
 
 
+class RateLimit:
+    """Spaces requests evenly across threads (Alpaca's free plan allows 200 a minute)."""
+
+    def __init__(self, per_minute: float):
+        self._gap, self._next, self._lock = 60 / per_minute, 0.0, threading.Lock()
+
+    def wait(self) -> None:
+        with self._lock:
+            now = _time.monotonic()
+            due = max(self._next, now)
+            self._next = due + self._gap
+        if due > now:
+            _time.sleep(due - now)
+
+
 class AlpacaClient:
     def __init__(self, key_id: str | None = None, secret: str | None = None,
-                 base_url: str = DATA_URL, opener=None, max_retries: int = 5):
+                 base_url: str = DATA_URL, opener=None, max_retries: int = 5,
+                 limit: RateLimit | None = None):
         self.key_id = key_id if key_id is not None else os.environ.get("APCA_API_KEY_ID")
         self.secret = secret if secret is not None else os.environ.get("APCA_API_SECRET_KEY")
         parsed = urllib.parse.urlparse(base_url)
@@ -92,22 +110,31 @@ class AlpacaClient:
         self.base_url = base_url
         self._open = opener or _default_opener()
         self.max_retries = max_retries
+        self.limit = limit
         self.rejected_bars = 0
 
     def __repr__(self) -> str:          # never show keys in logs or tracebacks
         return f"AlpacaClient(base_url={self.base_url!r}, key_id={'set' if self.key_id else 'unset'})"
 
-    def _get(self, params: dict) -> dict:
-        url = f"{self.base_url}?{urllib.parse.urlencode(params)}"
-        headers = {"Accept": "application/json"}
+    def get(self, path: str, params: dict) -> dict:
+        """Any other data endpoint, e.g. "v1/corporate-actions"."""
+        return self._get(params, f"https://{urllib.parse.urlparse(self.base_url).hostname}/{path}")
+
+    def _get(self, params: dict, url: str | None = None) -> dict:
+        url = f"{url or self.base_url}?{urllib.parse.urlencode(params)}"
+        headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
         if self.key_id:
             headers["APCA-API-KEY-ID"] = self.key_id
         if self.secret:
             headers["APCA-API-SECRET-KEY"] = self.secret
         for attempt in range(self.max_retries):
+            if self.limit:
+                self.limit.wait()
             try:
                 with self._open(urllib.request.Request(url, headers=headers), timeout=60) as r:
                     raw = r.read(MAX_RESPONSE_BYTES + 1)
+                if raw[:2] == b"\x1f\x8b":        # gzip; the size limit applies unpacked too
+                    raw = zlib.decompressobj(31).decompress(raw, MAX_RESPONSE_BYTES + 1)
                 if len(raw) > MAX_RESPONSE_BYTES:
                     raise AlpacaError("response larger than the safety limit; refusing it")
                 try:
@@ -130,6 +157,8 @@ class AlpacaClient:
                         f"Alpaca refused the request ({e.code}): check the API key ID and "
                         f"secret, and that your plan allows this feed. {body}") from e
                 raise AlpacaError(f"Alpaca HTTP {e.code}: {body}") from e
+            except (urllib.error.URLError, TimeoutError, ConnectionError):     # dropped connection
+                _time.sleep(min(2 ** attempt, 30))
         raise AlpacaError(f"gave up after {self.max_retries} retries (rate limit or server errors)")
 
     def iter_bars(self, symbols: list[str], start: date, end: date,

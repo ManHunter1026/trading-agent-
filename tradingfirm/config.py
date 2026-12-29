@@ -67,6 +67,25 @@ class SwingConfig:
 
 
 @dataclass
+class InPlayConfig:
+    """Stocks-in-play day trading (tradingfirm.inplay). The defaults are the published rules of
+    Zarattini, Barbon & Aziz, "A Profitable Day Trading Strategy For The U.S. Equity Market" (2024)."""
+    min_price: float = 5.0
+    min_avg_volume: float = 1_000_000  # shares a day, average of the last `lookback` sessions
+    min_atr: float = 0.50              # average daily range in dollars
+    lookback: int = 14
+    range_minutes: int = 5             # the opening range that sets direction and entry price
+    min_relative_volume: float = 1.0   # opening volume vs its own recent average
+    picks: int = 20                    # stocks traded per day
+    depth: int = 50                    # ranked stocks to keep data for, so desks can say no
+    stop_atr: float = 0.10             # stop distance in average daily ranges; 0 = no stop
+    cash_buffer_pct: float = 2.0       # held back per trade in case it fills above the trigger
+    max_volume_share_pct: float = 1.0  # an order is at most this share of the opening volume
+    # Facts a trade must satisfy, as {fact: [lowest, highest]} (null = no bound). See inplay/desks.py.
+    limits: dict[str, list[float | None]] = field(default_factory=dict)
+
+
+@dataclass
 class GuardConfig:
     """Last line of defence at the execution desk, independent of the risk manager."""
     kill_switch_file: str = "KILL_SWITCH"   # if this file exists: halt and flatten everything
@@ -95,6 +114,7 @@ class FirmConfig:
     gate: GateConfig = field(default_factory=GateConfig)
     guard: GuardConfig = field(default_factory=GuardConfig)
     swing: SwingConfig = field(default_factory=SwingConfig)
+    inplay: InPlayConfig = field(default_factory=InPlayConfig)
 
     @classmethod
     def for_profile(cls, name: str, strategy: str = "fast") -> "FirmConfig":
@@ -140,6 +160,9 @@ STRATEGIES: dict[str, dict] = {
                            # SPY over at least a year is what matters.
                            "gate": {"beat_benchmark": True, "min_win_rate": 0.0,
                                     "min_trades": 20, "min_trading_days": 252}}},
+    "inplay": {"description": ("Each morning, the few stocks trading on unusual volume: buy or sell the "
+                               "break of their opening range, flat by the close (see InPlayConfig)."),
+               "settings": {}},
     "slow": {
         "description": ("One entry per stock per day at most, decided every 30 minutes, "
                         "wide stop, held until the close."),

@@ -21,6 +21,7 @@ from .data.validation import DataQualityError
 from .security import csv_safe, make_private, private_dir, sha256_file
 from .data import CSVFeed, SyntheticFeed
 from .firm import TradingFirm
+from .inplay.firm import InPlayFirm
 from .swing import SwingFirm
 from .models import GateResult
 
@@ -117,13 +118,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--trade-from", type=date.fromisoformat,
                    help="swing only: earlier dates build price history but are not traded or scored")
     p.add_argument("--benchmark", help="swing only: daily bars of SPY (one symbol) to judge the bot against")
+    p.add_argument("--data-dir", default="data/inplay",
+                   help="inplay only: folder filled by python3 -m tradingfirm.inplay.prepare")
     p.add_argument("--config", help="JSON config overrides (see config.py)")
     p.add_argument("--out", default="reports", help="directory for run reports")
     p.add_argument("--live", action="store_true",
                    help="request live trading (refused unless the gate has passed)")
     p.add_argument("--track-record", help="summary.json of a paper run to check for --live")
     args = p.parse_args(argv)
-    swing = args.strategy == "swing"
+    swing, inplay = args.strategy == "swing", args.strategy == "inplay"
+    if inplay and (args.csv or args.symbols):
+        p.error("--strategy inplay picks its own stocks from --data-dir")
     if swing and not args.csv:
         p.error("--strategy swing needs --csv with daily bars")
     if (args.trade_from or args.benchmark) and not swing:
@@ -149,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     symbols = [s.strip().upper() for s in (args.symbols or "").split(",") if s.strip()]
     if not symbols and not args.csv:
         symbols = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA"]
-    feed = CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
+    feed = None if inplay else CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
         else SyntheticFeed(symbols, args.days, args.seed)
 
     data_info = benchmark = None
@@ -171,16 +176,22 @@ def main(argv: list[str] | None = None) -> int:
     private_dir(Path(args.out))
     private_dir(run_dir)
     journal = run_dir / "journal.jsonl"
-    firm = SwingFirm(cfg, journal, args.trade_from, benchmark) if swing else TradingFirm(cfg, journal)
+    if not inplay:
+        firm = SwingFirm(cfg, journal, args.trade_from, benchmark) if swing else TradingFirm(cfg, journal)
 
     def progress(day, f):
         print(f"  {day}  equity ${f.broker.equity():>12,.2f}  trades {len(f.compliance.trades):>4}",
               file=sys.stderr)
 
-    print(f"Paper trading {', '.join(symbols) or 'all symbols'} ({'CSV ' + args.csv if args.csv else f'synthetic, {args.days} days'})",
+    source = args.data_dir if inplay else f"CSV {args.csv}" if args.csv else f"synthetic, {args.days} days"
+    print(f"Paper trading {'the stocks in play' if inplay else ', '.join(symbols) or 'all symbols'} ({source})",
           file=sys.stderr)
     try:
-        metrics = firm.run(feed, on_day=progress)
+        if inplay:
+            firm = InPlayFirm.replay(cfg, args.data_dir, args.start, args.end, journal, progress)
+            metrics, data_info = firm.compliance.metrics(), {"source": "inplay", "path": args.data_dir}
+        else:
+            metrics = firm.run(feed, on_day=progress)
     except DataQualityError as e:
         print(f"Refusing to trade: {e}", file=sys.stderr)
         return 4
