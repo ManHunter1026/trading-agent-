@@ -108,9 +108,10 @@ only, it earned +12.4% and +6.0%. On 2024-2026, which it had never seen, it lost
 | `uk_us` (buys and shorts) | -23.9% | 26.4% | 0.91 | 5,403 |
 | `india_lrs` (buys only) | -9.2% | 10.9% | 0.93 | 2,799 |
 
-The forecasts still pointed the right way. Trading these stocks simply became dearer: a round trip went
-from 0.23% to 0.31% of the money traded, which is more than the edge. VIX and short-selling data made the
-forecasts slightly worse on 2021-2023 and were left out. Company filings are untested.
+Why: the edge itself faded. Before costs, the stocks it picked earned 0.26% a trade on 2021-2023 (each year
+forecast from the other two) but only 0.04% on 2024-2026, while the cost of a round trip rose from 0.12% to
+0.15%. VIX and short-selling data made the forecasts slightly worse on 2021-2023 and were left out. Company
+filings are untested.
 
 ### Index (`--strategy index`)
 
