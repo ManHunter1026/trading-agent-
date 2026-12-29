@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "started": "2026-12-28",
+ "fingerprint": "c1ac613505f15f3a04d1c0e1e521f563b9514800b0acb3e370356d5d8dfd62f7",
+ "last_session": "2026-12-28",
+ "daily_equity": [
+  [
+   "2026-12-28",
+   100000.0
+  ]
+ ],
+ "benchmark_equity": [
+  99802.73202632042
+ ],
+ "curve": [
+  100000.0,
+  100000.0,
+  100000.0,
+  100000.0
+ ],
+ "trades": []
+}
