@@ -13,11 +13,10 @@ from pathlib import Path
 from .desks import Desk
 from .scout import Candidate
 
+# The VIX and short selling were tried as well: on 2021-2023 they made the forecasts slightly worse.
 FACTS = ("relative_volume", "premarket_volume", "beyond_premarket", "gap_atr", "week_return", "beyond_month",
-         "atr_pct", "dollar_volume_m", "market_agrees", "candle_body", "range_atr", "spread_bps", "cost_atr",
-         "vix", "vix_vs_year", "filed_news", "filed_earnings", "short_share")
-LOGS = {"relative_volume", "premarket_volume", "atr_pct", "dollar_volume_m", "spread_bps", "cost_atr",
-        "range_atr", "vix"}
+         "atr_pct", "dollar_volume_m", "market_agrees", "candle_body", "range_atr", "spread_bps", "cost_atr")
+LOGS = {"relative_volume", "premarket_volume", "atr_pct", "dollar_volume_m", "spread_bps", "cost_atr", "range_atr"}
 SIDED = ("gap_atr", "week_return", "beyond_month", "market_agrees")    # may matter differently for buys
 
 

@@ -13,6 +13,7 @@ import csv
 import gzip
 import io
 import json
+import os
 import re
 import time as _time
 import urllib.error
@@ -27,7 +28,7 @@ from statistics import fmean, median
 from ..data.alpaca import RateLimit, _default_opener
 from .market_data import Store
 
-VIX_URL = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+VIX_URL = "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 SHORT_URL = "https://cdn.finra.org/equity/regsho/daily/CNMSshvol{day}.txt"
 FUNDS_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -35,7 +36,8 @@ SEC_INDEX_URL = "https://www.sec.gov/Archives/edgar/full-index/{year}/QTR{quarte
 SEC_FILING_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{flat}/{number}-index.htm"
 SEC_REPORTS_URL = "https://www.sec.gov/files/dera/financial-statement-data-sets/{year}q{quarter}.zip"
 MAX_BYTES = 250_000_000
-AGENT = "trading-agent research client"
+AGENT = "research-data-client/1.0"                # says nothing about you or this project
+SEC_CONTACT = "SEC_CONTACT_EMAIL"                 # environment variable, sent to sec.gov only
 
 
 class SourceUnavailable(RuntimeError):
@@ -45,8 +47,10 @@ class SourceUnavailable(RuntimeError):
 class Web:
     """Plain downloads over https, politely rate limited."""
 
-    def __init__(self, per_minute: float = 300, opener: Callable | None = None, tries: int = 3):
+    def __init__(self, per_minute: float = 300, opener: Callable | None = None, tries: int = 3,
+                 agent: str = AGENT):
         self._limit, self._open, self._tries = RateLimit(per_minute), opener or _default_opener(), tries
+        self._agent = agent
 
     def fetch(self, url: str) -> bytes:
         if not url.startswith("https://"):
@@ -55,7 +59,7 @@ class Web:
         for attempt in range(self._tries):
             self._limit.wait()
             try:
-                with self._open(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=60) as r:
+                with self._open(urllib.request.Request(url, headers={"User-Agent": self._agent}), timeout=60) as r:
                     data = r.read(MAX_BYTES + 1)
                 if len(data) > MAX_BYTES:
                     raise SourceUnavailable(f"{url}: larger than expected")
@@ -68,6 +72,14 @@ class Web:
                 problem = type(e).__name__
             _time.sleep(2 ** attempt)
         raise SourceUnavailable(f"{url}: {problem}")
+
+
+def sec_web(per_minute: float = 480, opener: Callable | None = None) -> Web:
+    """The SEC allows 600 requests a minute, but only from programs that name a contact."""
+    contact = os.environ.get(SEC_CONTACT, "").strip()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", contact):
+        raise SourceUnavailable(f"the SEC wants a contact address; put one you are happy to give them in {SEC_CONTACT}")
+    return Web(per_minute, opener, agent=f"{AGENT} {contact}")
 
 
 # ---- reading the files -------------------------------------------------------------
@@ -93,8 +105,10 @@ def parse_short_volume(text: str) -> dict[str, float]:
 
 
 def parse_funds(text: str) -> list[str]:
+    """Everything that is not a company: funds, exchange-traded notes and test symbols."""
     rows = csv.DictReader(io.StringIO(text), delimiter="|")
-    return sorted({r["Symbol"] for r in rows if r.get("ETF") == "Y" or r.get("Test Issue") == "Y"})
+    return sorted({r["Symbol"] for r in rows if r.get("ETF") == "Y" or r.get("Test Issue") == "Y"
+                   or re.search(r"\bETNs?\b|Exchange[- ]Traded Note", r.get("Security Name") or "")})
 
 
 _FILING = re.compile(r"^8-K(?:/A)?\s+.*?\s(\d{1,10})\s+(\d{4}-?\d{2}-?\d{2})\s+edgar/data/\d+/([\d-]{20})\.txt", re.M)
@@ -252,7 +266,7 @@ def download_all(store: Store, days: list[str], wanted: dict[str, list[str]], re
     facts stay unknown, and a team that needs them will not trade."""
     jobs = {"VIX (Cboe)": lambda: download_vix(Web(), store),
             "short selling (FINRA)": lambda: download_short_volume(Web(), store, days),
-            "company filings (SEC)": lambda: download_filings(Web(480), store, wanted, days)}   # SEC allows 600
+            "company filings (SEC)": lambda: download_filings(sec_web(), store, wanted, days)}
     for name, job in jobs.items():
         try:
             job()

@@ -32,12 +32,12 @@ def test_a_damaged_model_is_refused(bad):
 
 def test_direction_matters_only_for_the_facts_that_say_so():
     c = Candidate("A", TODAY, 1, 5.0, [100, 101, 99, 100.5, 1], {"atr": 2.0}, 1,
-                  {"gap_atr": 0.5, "relative_volume": 5.0, "vix": None})
+                  {"gap_atr": 0.5, "relative_volume": 5.0, "premarket_volume": None})
     up = features(c)
     c.direction = -1
     down = features(c)
     assert (up["buy"], up["buy*gap_atr"], down["buy*gap_atr"]) == (1.0, 0.5, 0.0)
-    assert up["relative_volume"] == down["relative_volume"] and up["vix"] is None
+    assert up["relative_volume"] == down["relative_volume"] and up["premarket_volume"] is None
 
 
 # ---- learning ------------------------------------------------------------------------

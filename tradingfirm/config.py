@@ -167,7 +167,8 @@ STRATEGIES: dict[str, dict] = {
                                "break of their opening range, flat by the close (see InPlayConfig)."),
                "settings": {
                    "inplay": {"stop_atr": 1.0,
-                              "limits": {"spread_bps": [0.0, None]}},     # no visible bid/ask gap, no trade
+                              "limits": {"spread_bps": [0.0, None]},      # no visible bid/ask gap, no trade
+                              "forecast": "model_2021_2023.json"},        # learned from those three years only
                    # Every fill pays half the stock's own quoted gap. Measured on 672 real breakouts: 0.37 of it.
                    "broker": {"slippage_bps": 0.0, "slippage_spreads": 0.5}}},
     "index": {

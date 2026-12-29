@@ -320,7 +320,8 @@ def test_outside_files_are_checked():
         parse_vix("DATE,OPEN,HIGH,LOW,CLOSE\n01/02/2020,1,1,1,12.5\n")
     assert parse_short_volume("Date|Symbol|ShortVolume|ShortExemptVolume|TotalVolume|Market\n"
                               "20230103|BRK/B|50000|0|100000|Q\n20230103|TINY|1|0|2|Q\n") == {"BRK.B": 0.5}
-    assert parse_funds("Symbol|ETF|Test Issue\nSPY|Y|N\nAAPL|N|N\nZZZT|N|Y\n") == ["SPY", "ZZZT"]
+    assert parse_funds("Symbol|Security Name|ETF|Test Issue\nSPY|SPDR|Y|N\nAAPL|Apple Inc.|N|N\nZZZT|x|N|Y\n"
+                       "VXX|iPath Series B S&P 500 VIX ETN|N|N\nTEN|Tenneco|N|N\n") == ["SPY", "VXX", "ZZZT"]
     page = ('<div class="infoHead">Accepted</div>\n <div class="info">2023-02-02 16:30:33</div>'
             'Item 2.02: Results of Operations<br>Item 9.01: Exhibits')
     assert parse_filing_page(page) == ("2023-02-02 16:30:33", ["2.02", "9.01"])
@@ -470,18 +471,39 @@ def test_outside_web_client_is_https_only_limited_and_sends_no_keys(monkeypatch)
         web.fetch("https://cdn.finra.org/x")
 
 
+def test_only_the_sec_gets_a_contact_and_only_one_the_owner_chose(monkeypatch):
+    from tradingfirm.inplay import outside_data as o
+    sent = []
+
+    def opener(request, timeout):
+        sent.append(request.get_header("User-agent"))
+        return io.BytesIO(b"x")
+    monkeypatch.delenv(o.SEC_CONTACT, raising=False)
+    with pytest.raises(SourceUnavailable, match=o.SEC_CONTACT):
+        o.sec_web()
+    monkeypatch.setenv(o.SEC_CONTACT, "someone@example.com")
+    o.sec_web(60_000, opener).fetch("https://www.sec.gov/x")
+    o.Web(60_000, opener).fetch("https://cdn.finra.org/x")
+    assert sent == [f"{o.AGENT} someone@example.com", o.AGENT]
+    monkeypatch.setenv(o.SEC_CONTACT, "not an address")
+    with pytest.raises(SourceUnavailable) as problem:
+        o.sec_web()
+    assert "not an address" not in str(problem.value)                 # never echoed into a log
+
+
 def test_a_source_that_is_down_is_skipped_quickly_and_reported(tmp_path, monkeypatch):
     from tradingfirm.inplay import outside_data as o
     asked = []
 
     class Down:
-        def __init__(self, *a):
+        def __init__(self, *a, **k):
             pass
 
         def fetch(self, url):
             asked.append(url)
             raise SourceUnavailable("refused")
     monkeypatch.setattr(o, "Web", Down)
+    monkeypatch.setenv(o.SEC_CONTACT, "someone@example.com")
     lines = []
     o.download_all(Store(tmp_path / "d"), DAYS, {TODAY: ["AAA"]}, lines.append)
     assert len(lines) == 3 and all("skipped" in line for line in lines)
