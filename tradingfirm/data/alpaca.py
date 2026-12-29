@@ -16,6 +16,7 @@ single exchange - a small slice of volume - and is a fallback only.
 from __future__ import annotations
 
 import csv
+import http.client
 import json
 import os
 import threading
@@ -157,7 +158,8 @@ class AlpacaClient:
                         f"Alpaca refused the request ({e.code}): check the API key ID and "
                         f"secret, and that your plan allows this feed. {body}") from e
                 raise AlpacaError(f"Alpaca HTTP {e.code}: {body}") from e
-            except (urllib.error.URLError, TimeoutError, ConnectionError):     # dropped connection
+            except (urllib.error.URLError, http.client.HTTPException, zlib.error,
+                    TimeoutError, ConnectionError):       # connection dropped or cut off mid-reply
                 _time.sleep(min(2 ** attempt, 30))
         raise AlpacaError(f"gave up after {self.max_retries} retries (rate limit or server errors)")
 

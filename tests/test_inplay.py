@@ -322,3 +322,73 @@ def test_run_command_replays_the_store_and_refuses_gaps(market, tmp_path, capsys
     assert report.read_text().count("AAA") == 3
     market.path(f"minutes/{DAYS[30]}").unlink()
     assert main(args) == 4 and "1 trading days are missing" in capsys.readouterr().err
+
+
+# ---- downloading ----------------------------------------------------------------------------
+class FakeAlpaca:
+    """Answers one symbol per page, and records what was asked."""
+
+    def __init__(self):
+        self.asked = []
+
+    def get(self, path, params):
+        self.asked.append((path, dict(params)))
+        if path == "v1/corporate-actions":
+            return {"corporate_actions": {"forward_splits": [{"symbol": "AAA", "ex_date": "2022-03-01",
+                                                              "new_rate": 4, "old_rate": 1}],
+                                          "name_changes": [{"process_date": "2022-06-09", "old_symbol": "FB",
+                                                            "new_symbol": "META"}]}}
+        known = [s for s in ("AAA", "ZZZ", "SPY") if s in params["symbols"].split(",")]
+        i = int(params.get("page_token", 0))
+        more = {"next_page_token": str(i + 1)} if i + 1 < len(known) else {}
+        if i >= len(known):
+            return {}
+        sym = known[i]
+        if path.endswith("quotes"):
+            return {"quotes": {sym: [{"bp": 10, "ap": 10.02}, {"bp": 0, "ap": 11}, {"bp": 10, "ap": 10.04},
+                                     {"bp": 10, "ap": 10.06}]}, **more}
+        volume = 8_000_000 if sym != "ZZZ" else 100
+        bar = {"o": 10, "h": 11, "l": 9, "c": 10.5, "v": volume}
+        broken = {"o": 10, "h": 9, "l": 11, "c": 10.5, "v": 5}
+        return {"bars": {sym: [{"t": "2022-02-14T14:30:00Z", **bar}, {"t": "2022-02-14T14:31:00Z", **broken}]},
+                **more}
+
+
+def test_download_stages(tmp_path):
+    from tradingfirm.inplay.market_data import MarketData
+    fake, store = FakeAlpaca(), Store(tmp_path / "d")
+    data = MarketData(fake, store, InPlayConfig(), workers=2)
+    assert data.tickers(date(2022, 1, 1), date(2022, 12, 31)) == ["AAA", "SPY"]     # ZZZ never trades much
+    data.download_daily(["AAA", "SPY"], 2022)
+    assert store.load("daily/2022")["AAA"] == [["2022-02-14", 10, 11, 9, 10.5, 8_000_000]]    # bad bar dropped
+    data.download_splits(2022)
+    assert store.load("splits/2022") == {"splits": {"AAA": [["2022-03-01", 4.0]]},
+                                         "renamed": [["2022-06-09", "FB", "META"]]}
+    data.download_openings({TODAY: ["AAA"]})
+    assert store.load(f"openings/{TODAY}") == {"AAA": [10, 11, 9, 10.5, 8_000_000]}
+    data.download_minutes({TODAY: ["AAA"]})
+    assert store.load(f"minutes/{TODAY}")["SPY"] == [[0, 10, 11, 9, 10.5, 8_000_000]]    # SPY always comes along
+    data.download_spreads({TODAY: ["AAA"]})
+    assert store.load(f"spreads/{TODAY}") == {"AAA": 0.04}
+    opening = [p for path, p in fake.asked if p.get("timeframe") == "5Min"][0]
+    assert (opening["start"], opening["end"]) == ("2022-02-14T14:30:00Z", "2022-02-14T14:34:00Z")
+    assert all(p["asof"] == "-" and p.get("adjustment", "raw") == "raw" for path, p in fake.asked if "bars" in path)
+    asked = len(fake.asked)
+    data.download_daily(["AAA"], 2022)
+    data.download_minutes({TODAY: ["AAA"]})
+    assert len(fake.asked) == asked                                                  # nothing is fetched twice
+
+
+def test_connection_cut_off_mid_reply_is_retried(monkeypatch):
+    import http.client
+    import io
+    from tradingfirm.data import alpaca
+    monkeypatch.setattr(alpaca._time, "sleep", lambda s: None)
+    replies = [http.client.IncompleteRead(b"x"), b"\x1f\x8bbroken", gzip.compress(b'{"ok": 1}')]
+
+    def opener(request, timeout):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return io.BytesIO(reply)
+    assert alpaca.AlpacaClient("k" * 10, "s" * 10, opener=opener).get("v2/x", {}) == {"ok": 1}
