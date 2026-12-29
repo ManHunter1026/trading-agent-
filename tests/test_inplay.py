@@ -1,6 +1,8 @@
 """The stocks-in-play team: no peeking at the future, honest fills, and safe behaviour."""
 import gzip
+import io
 import json
+import zipfile
 from datetime import date, timedelta
 
 import pytest
@@ -281,7 +283,8 @@ def test_sec_filings_end_to_end(tmp_path):
     index = ("Form Type   Company Name   CIK   Date Filed  File Name\n"
              "8-K         AAA CORP       111   2022-02-14  edgar/data/111/0000000111-22-000001.txt\n"
              "8-K         AAA CORP       111   2022-03-01  edgar/data/111/0000000111-22-000002.txt\n"
-             "10-Q        AAA CORP       111   2022-02-14  edgar/data/111/0000000111-22-000003.txt\n")
+             "10-Q        AAA CORP       111   2022-02-14  edgar/data/111/0000000111-22-000003.txt\n"
+             "8-K         GONE INC       222   2022-02-14  edgar/data/222/0000000222-22-000001.txt\n")
     asked = []
 
     class FakeWeb:
@@ -291,13 +294,21 @@ def test_sec_filings_end_to_end(tmp_path):
                 return b'{"0": {"cik_str": 111, "ticker": "AAA", "title": "AAA CORP"}}'
             if url.endswith("form.gz"):
                 return gzip.compress(index.encode())
+            if url.endswith("2022q1.zip"):
+                packed = io.BytesIO()
+                with zipfile.ZipFile(packed, "w") as z:
+                    z.writestr("sub.txt", "adsh\tcik\tfiled\tinstance\nx\t222\t20220210\tgone-20211231_htm.xml\n")
+                return packed.getvalue()
+            if url.endswith(".zip"):
+                raise SourceUnavailable("not published")
             return (b'<div class="infoHead">Accepted</div><div class="info">2022-02-14 07:01:00</div>'
                     b'Item 2.02: Results')
     store = Store(tmp_path / "d")
-    download_filings(FakeWeb(), store, {TODAY: ["AAA", "GONE"]}, DAYS)
-    assert TODAY == "2022-02-14" and sum("-index.htm" in u for u in asked) == 1    # only what matters
+    download_filings(FakeWeb(), store, {TODAY: ["AAA", "GONE", "WHO"]}, DAYS)
+    assert TODAY == "2022-02-14" and sum("-index.htm" in u for u in asked) == 2    # only what matters
     facts = OutsideFacts(store, DAYS)(TODAY)
-    assert facts["filings"] == {"AAA": ["2.02"]}       # GONE is unknown, not "no news"
+    # GONE has since vanished but is still found; WHO is unknown, which is not the same as "no news"
+    assert facts["filings"] == {"AAA": ["2.02"], "GONE": ["2.02"]}
 
 
 def test_outside_facts_missing_stay_unknown(tmp_path):
@@ -403,7 +414,6 @@ def test_download_stages(tmp_path):
 
 def test_connection_cut_off_mid_reply_is_retried(monkeypatch):
     import http.client
-    import io
     from tradingfirm.data import alpaca
     monkeypatch.setattr(alpaca._time, "sleep", lambda s: None)
     replies = [http.client.IncompleteRead(b"x"), b"\x1f\x8bbroken", gzip.compress(b'{"ok": 1}')]
@@ -417,7 +427,6 @@ def test_connection_cut_off_mid_reply_is_retried(monkeypatch):
 
 
 def test_outside_web_client_is_https_only_limited_and_sends_no_keys(monkeypatch):
-    import io
     import urllib.error
     from tradingfirm.inplay import outside_data as o
     monkeypatch.setenv("APCA_API_KEY_ID", "not-a-real-key-id")

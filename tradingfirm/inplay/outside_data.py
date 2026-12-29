@@ -17,6 +17,7 @@ import re
 import time as _time
 import urllib.error
 import urllib.request
+import zipfile
 from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -32,7 +33,8 @@ FUNDS_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_INDEX_URL = "https://www.sec.gov/Archives/edgar/full-index/{year}/QTR{quarter}/form.gz"
 SEC_FILING_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{flat}/{number}-index.htm"
-MAX_BYTES = 80_000_000
+SEC_REPORTS_URL = "https://www.sec.gov/files/dera/financial-statement-data-sets/{year}q{quarter}.zip"
+MAX_BYTES = 250_000_000
 AGENT = "trading-agent research client"
 
 
@@ -107,6 +109,18 @@ def parse_filing_index(text: str) -> list[tuple[int, str, str]]:
     return out
 
 
+def parse_report_names(text: str) -> dict[str, int]:
+    """ticker -> company number, from how companies name their reports (sivb-20221231.htm).
+    Unlike the SEC's ticker list, this also covers companies that no longer exist."""
+    out = {}
+    for row in sorted(csv.DictReader(io.StringIO(text), delimiter="\t", quoting=csv.QUOTE_NONE),
+                      key=lambda r: r["filed"]):
+        name = re.match(r"([a-z]{1,5})-\d{8}", row["instance"] or "")
+        if name:
+            out[name[1].upper()] = int(row["cik"])
+    return out
+
+
 def parse_filing_page(html: str) -> tuple[str, list[str]]:
     """(New York time accepted, item numbers) from a filing's cover page."""
     when = re.search(r"Accepted</div>\s*<div class=\"info\">(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)", html)
@@ -172,14 +186,25 @@ def download_filings(web: Web, store: Store, wanted: dict[str, list[str]], days:
                      workers: int = 6) -> None:
     """Exact time and content of the 8-Ks filed around each day a stock was in play.
     `wanted`: day -> symbols. Adds to what is already stored."""
-    numbers = {row["ticker"].replace("-", "."): int(row["cik_str"])
-               for row in json.loads(web.fetch(SEC_TICKERS_URL)).values()}
+    today = {row["ticker"].replace("-", "."): int(row["cik_str"])
+             for row in json.loads(web.fetch(SEC_TICKERS_URL)).values()}
+    then: dict[str, dict[str, int]] = {}                     # year -> tickers as used that year
+    for year in sorted({d[:4] for d in wanted}):
+        then[year] = {}
+        for quarter in (1, 2, 3, 4):
+            try:
+                packed = zipfile.ZipFile(io.BytesIO(web.fetch(SEC_REPORTS_URL.format(year=year, quarter=quarter))))
+                then[year].update(parse_report_names(packed.read("sub.txt").decode("latin-1")))
+            except SourceUnavailable:
+                pass                                         # a quarter that is not published yet
     index = {d: i for i, d in enumerate(days)}
     needed: dict[int, set[str]] = defaultdict(set)           # company -> dates of interest
+    companies: dict[str, set[int]] = defaultdict(set)        # a ticker can change hands
     for day, names in wanted.items():
         for sym in names:
-            if sym in numbers:
-                needed[numbers[sym]] |= {day, days[index[day] - 1]}
+            if cik := then[day[:4]].get(sym) or today.get(sym):
+                needed[cik] |= {day, days[index[day] - 1]}
+                companies[sym].add(cik)
     todo: dict[int, set[str]] = defaultdict(set)
     for year, quarter in sorted({(int(d[:4]), (int(d[5:7]) + 2) // 3) for ds in needed.values() for d in ds}):
         text = gzip.decompress(web.fetch(SEC_INDEX_URL.format(year=year, quarter=quarter)))
@@ -199,8 +224,8 @@ def download_filings(web: Web, store: Store, wanted: dict[str, list[str]], days:
             list(pool.map(page, [(cik, n) for cik, ns in todo.items() for n in sorted(ns)]))
     finally:
         store.save("outside/filing_pages", known)            # keep progress if interrupted
-    names = {sym for ds in wanted.values() for sym in ds if sym in numbers}
-    store.save("outside/filings", {sym: sorted(known[n] for n in todo.get(numbers[sym], ())) for sym in names})
+    store.save("outside/filings", {sym: sorted(known[n] for cik in ciks for n in todo.get(cik, ()))
+                                   for sym, ciks in companies.items()})
 
 
 def download_short_volume(web: Web, store: Store, days: Iterable[str], workers: int = 6) -> list[str]:
