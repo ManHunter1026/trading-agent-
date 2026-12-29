@@ -411,8 +411,21 @@ def test_download_stages(tmp_path):
     assert all(p["asof"] == "-" and p.get("adjustment", "raw") == "raw" for path, p in fake.asked if "bars" in path)
     asked = len(fake.asked)
     data.download_daily(["AAA"], 2022)
+    data.download_splits(2022)
     data.download_minutes({TODAY: ["AAA"]})
     assert len(fake.asked) == asked                                                  # nothing is fetched twice
+
+
+def test_the_current_year_is_refreshed_and_never_asks_for_the_last_minutes(tmp_path):
+    from datetime import datetime, timezone
+    from tradingfirm.inplay.market_data import MarketData
+    fake = FakeAlpaca()
+    data = MarketData(fake, Store(tmp_path / "d"), InPlayConfig(), 1, lambda: datetime(2022, 2, 20, 12, 0, tzinfo=timezone.utc))
+    for _ in range(2):
+        data.download_daily(["AAA"], 2022)
+        data.download_splits(2022)
+    assert len(fake.asked) == 4
+    assert {p["end"] for path, p in fake.asked if "bars" in path} == {"2022-02-20T11:40:00Z"}
 
 
 def test_connection_cut_off_mid_reply_is_retried(monkeypatch):

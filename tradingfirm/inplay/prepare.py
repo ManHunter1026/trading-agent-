@@ -36,7 +36,7 @@ def _ranked(days: list[str]) -> dict[str, list[str]]:
     return {d: [c.symbol for c in _scout.rank(d)] for d in days}
 
 
-def prepare(root: str, start: date, end: date, cfg: InPlayConfig, workers: int = 4,
+def prepare(root: str, start: date, end: date, cfg: InPlayConfig, workers: int = 2,     # about 2 GB each
             per_minute: int = 185) -> None:
     store = Store(root)
     if not store.has("funds"):

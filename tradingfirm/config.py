@@ -83,6 +83,7 @@ class InPlayConfig:
     stop_atr: float = 0.10             # stop distance in average daily ranges; 0 = no stop
     cash_buffer_pct: float = 2.0       # held back per trade in case it fills above the trigger
     max_volume_share_pct: float = 1.0  # an order is at most this share of the opening volume
+    forecast: str = ""                 # file with a learned model (inplay/learn.py); "" = published ranking
     # Facts a trade must satisfy, as {fact: [lowest, highest]} (null = no bound). See inplay/desks.py.
     limits: dict[str, list[float | None]] = field(default_factory=dict)
 
@@ -164,8 +165,11 @@ STRATEGIES: dict[str, dict] = {
                                     "min_trades": 20, "min_trading_days": 252}}},
     "inplay": {"description": ("Each morning, the few stocks trading on unusual volume: buy or sell the "
                                "break of their opening range, flat by the close (see InPlayConfig)."),
-               # No visible bid/ask gap, no trade
-               "settings": {"inplay": {"limits": {"spread_bps": [0.0, None]}}}},
+               "settings": {
+                   "inplay": {"stop_atr": 1.0,
+                              "limits": {"spread_bps": [0.0, None]}},     # no visible bid/ask gap, no trade
+                   # Every fill pays half the stock's own quoted gap. Measured on 672 real breakouts: 0.37 of it.
+                   "broker": {"slippage_bps": 0.0, "slippage_spreads": 0.5}}},
     "index": {
         "description": ("SPY and QQQ only, where trading costs almost nothing: follow unusually large moves "
                         "of the day, checked every 30 minutes, flat by the close."),

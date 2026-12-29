@@ -80,8 +80,9 @@ class Store:
 
 
 class MarketData:
-    def __init__(self, client: AlpacaClient, store: Store, cfg: InPlayConfig, workers: int = 8):
-        self.client, self.store, self.cfg, self.workers = client, store, cfg, workers
+    def __init__(self, client: AlpacaClient, store: Store, cfg: InPlayConfig, workers: int = 8,
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
+        self.client, self.store, self.cfg, self.workers, self.now = client, store, cfg, workers, now
 
     # ---- requests ------------------------------------------------------------
     def bars(self, symbols: Iterable[str], start: str, end: str, timeframe: str) -> dict[str, list[dict]]:
@@ -128,13 +129,19 @@ class MarketData:
         return self.store.load(name)
 
     # ---- stage 2: daily bars and splits -----------------------------------------
+    def _have_year(self, name: str, year: int) -> bool:
+        """A finished year is downloaded once; the current one is refreshed every time."""
+        return self.store.has(f"{name}/{year}") and year < self.now().year
+
     def download_daily(self, tickers: list[str], year: int) -> None:
-        if self.store.has(f"daily/{year}"):
+        if self._have_year("daily", year):
             return
+        # The free plan does not give out the most recent 15 minutes
+        end = min(datetime(year, 12, 31, 23, tzinfo=timezone.utc), self.now() - timedelta(minutes=20))
         chunks = [tickers[i:i + 160] for i in range(0, len(tickers), 160)]
 
         def fetch(chunk):
-            got = self.bars(chunk, f"{year}-01-01T00:00:00Z", f"{year}-12-31T23:00:00Z", "1Day")
+            got = self.bars(chunk, f"{year}-01-01T00:00:00Z", end.strftime("%Y-%m-%dT%H:%M:%SZ"), "1Day")
             rows = {s: [[b["t"][:10], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in bars]
                     for s, bars in got.items()}
             return {s: [r for r in rs if _good(r)] for s, rs in rows.items()}
@@ -144,7 +151,7 @@ class MarketData:
         self.store.save(f"daily/{year}", merged)
 
     def download_splits(self, year: int) -> None:
-        if self.store.has(f"splits/{year}"):
+        if self._have_year("splits", year):
             return
         out, params = defaultdict(list), {"types": "forward_split,reverse_split,name_change", "limit": 1000,
                                           "start": f"{year}-01-01", "end": f"{year}-12-31"}

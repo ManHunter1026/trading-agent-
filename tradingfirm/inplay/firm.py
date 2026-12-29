@@ -25,6 +25,7 @@ from ..data.alpaca import NY, REGULAR_OPEN, session_close
 from ..data.validation import DataQualityError
 from ..models import Bar, Order, Side
 from .desks import Morning, meeting
+from .forecast import ForecastDesk, Model
 from .market_data import Store
 from .outside_data import OutsideFacts
 from .scout import Candidate, Scout, open_scout
@@ -32,6 +33,11 @@ from .scout import Candidate, Scout, open_scout
 # Bid/ask gaps narrow through the day. Measured on stocks in play, 2021-2023: at 10:30 the gap is
 # 43% of the 9:35 gap, at 15:59 it is 22%.
 GAP_DECAY = -0.34
+
+
+def gap_at(gap: float, minute: int, start: int) -> float:
+    """The bid/ask gap at some minute of the day, given the gap at minute `start`."""
+    return gap * (max(minute, start) / start) ** GAP_DECAY
 
 
 def session_minutes(day: date) -> int:
@@ -82,6 +88,8 @@ class InPlayFirm:
         self.bus = MessageBus(journal_path)
         self.broker = broker or PaperBroker(cfg.broker)
         self.analysts = meeting(cfg.inplay, cfg.risk.allow_short)
+        if cfg.inplay.forecast:
+            self.analysts.append(ForecastDesk(cfg.inplay, Model.load(cfg.inplay.forecast)))
         self.risk = RiskDesk(self.bus, cfg, self.broker)
         self.execution = ExecutionTrader(self.bus, self.broker, cfg.guard)
         self.compliance = ComplianceOfficer(self.bus, cfg.gate, self.broker.equity())
@@ -92,7 +100,9 @@ class InPlayFirm:
         return [*scout, *self.analysts, self.risk, self.execution, self.compliance]
 
     def decide(self, ranked: list[Candidate], morning: Morning) -> list[Candidate]:
-        """The morning meeting: the best-ranked stocks nobody objects to."""
+        """The morning meeting: the best stocks nobody objects to. "Best" means the highest
+        forecast if the team has a Forecast desk, else the most unusual opening volume."""
+        learned = bool(self.cfg.inplay.forecast)
         chosen = []
         for c in ranked:
             for desk in self.analysts:
@@ -101,9 +111,11 @@ class InPlayFirm:
                     break
             if not c.objections:
                 chosen.append(c)
-            if len(chosen) == self.cfg.inplay.picks:
+            if not learned and len(chosen) == self.cfg.inplay.picks:
                 break
-        return chosen
+        if learned:
+            chosen.sort(key=lambda c: -c.facts["forecast"])
+        return chosen[:self.cfg.inplay.picks]
 
     def order_for(self, c: Candidate, ts: datetime) -> Order | None:
         qty = self.risk.size(c)
@@ -144,8 +156,7 @@ class InPlayFirm:
                 for c in chosen:
                     if order := self.order_for(c, opened + timedelta(minutes=m)):
                         self.bus.publish("order", order, "risk")
-            shrink = (max(m, start_after) / start_after) ** GAP_DECAY
-            self.broker.spreads = {sym: gap * shrink for sym, gap in gaps.items()}
+            self.broker.spreads = {sym: gap_at(gap, m, start_after) for sym, gap in gaps.items()}
             for bar in bars:
                 self.execution.on_bar(bar)
             if m >= start_after and (self.broker.positions or self.broker.pending):
