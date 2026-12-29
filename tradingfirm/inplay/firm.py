@@ -29,6 +29,10 @@ from .market_data import Store
 from .outside_data import OutsideFacts
 from .scout import Candidate, Scout, open_scout
 
+# Bid/ask gaps narrow through the day. Measured on stocks in play, 2021-2023: at 10:30 the gap is
+# 43% of the 9:35 gap, at 15:59 it is 22%.
+GAP_DECAY = -0.34
+
 
 def session_minutes(day: date) -> int:
     close = session_close(day)
@@ -113,7 +117,7 @@ class InPlayFirm:
 
     @staticmethod
     def _gaps(chosen: list[Candidate], morning: Morning) -> dict[str, float]:
-        """Bid/ask gap per stock. An unknown one is assumed to be as wide as the widest known."""
+        """Bid/ask gap per stock at 9:35. An unknown one is assumed to be as wide as the widest known."""
         known = {c.symbol: morning.spreads[c.symbol] / c.trigger for c in chosen if c.symbol in morning.spreads}
         worst = max(known.values(), default=0.002)
         return {c.symbol: known.get(c.symbol, worst) * c.trigger for c in chosen}
@@ -128,7 +132,7 @@ class InPlayFirm:
         self.risk.start_day()
         chosen = [] if self._stopped_by_hand() else self.decide(ranked, morning)
 
-        self.broker.spreads = self._gaps(chosen, morning)
+        gaps = self._gaps(chosen, morning)
 
         steps: list[list[Bar]] = [[] for _ in range(length)]
         for c in chosen:
@@ -140,6 +144,8 @@ class InPlayFirm:
                 for c in chosen:
                     if order := self.order_for(c, opened + timedelta(minutes=m)):
                         self.bus.publish("order", order, "risk")
+            shrink = (max(m, start_after) / start_after) ** GAP_DECAY
+            self.broker.spreads = {sym: gap * shrink for sym, gap in gaps.items()}
             for bar in bars:
                 self.execution.on_bar(bar)
             if m >= start_after and (self.broker.positions or self.broker.pending):

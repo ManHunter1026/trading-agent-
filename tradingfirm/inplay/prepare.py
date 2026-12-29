@@ -35,9 +35,10 @@ def _ranked(days: list[str]) -> dict[str, list[str]]:
     return {d: [c.symbol for c in _scout.rank(d)] for d in days}
 
 
-def prepare(root: str, start: date, end: date, cfg: InPlayConfig, workers: int = 4) -> None:
+def prepare(root: str, start: date, end: date, cfg: InPlayConfig, workers: int = 4,
+            per_minute: int = 185) -> None:
     store = Store(root)
-    data = MarketData(AlpacaClient(limit=RateLimit(185)), store, cfg)
+    data = MarketData(AlpacaClient(limit=RateLimit(per_minute)), store, cfg)
     tickers = data.tickers(FIRST_DAY, end)
     for year in range(start.year - 1, end.year + 1):
         data.download_splits(year)
@@ -66,8 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--start", type=date.fromisoformat, required=True)
     p.add_argument("--end", type=date.fromisoformat, required=True)
     p.add_argument("--dir", default="data/inplay", help="where to keep the data")
+    p.add_argument("--per-minute", type=int, default=185, help="requests a minute (free plan: up to 200)")
     a = p.parse_args(argv)
-    prepare(str(Path(a.dir)), a.start, a.end, InPlayConfig())
+    prepare(str(Path(a.dir)), a.start, a.end, InPlayConfig(), per_minute=a.per_minute)
     print("Everything is downloaded.", file=sys.stderr)
     return 0
 

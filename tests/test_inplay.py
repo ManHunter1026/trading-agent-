@@ -186,7 +186,8 @@ def test_each_stock_pays_its_own_bid_ask_gap(market):
     f = firm(stop_atr=0)
     f.cfg.broker.slippage_spreads = 0.5
     (t,) = trade_day(f, market, UP + [101] + [103] * 384, spreads={"AAA": 0.10})
-    assert (t.entry_price, t.exit_price) == pytest.approx((100.55, 102.95))
+    assert t.entry_price == pytest.approx(100.55)
+    assert t.exit_price == pytest.approx(103 - 0.05 * (389 / 5) ** -0.34)      # gaps are narrower by the close
     unknown = firm(stop_atr=0)
     unknown.cfg.broker.slippage_spreads = 0.5
     (t,) = trade_day(unknown, market, UP + [101] + [103] * 384)
@@ -241,6 +242,13 @@ def test_bad_day_sends_everyone_home(market):
     (t,) = trade_day(f, market, UP + [100.6] + [97] * 384)
     assert t.exit_reason == "sent_home" and f.risk.halted and not f.broker.positions
     assert f.broker.equity() > 96_000                  # stopped near the 2% limit, not at the close
+
+
+def test_kill_switch_file_stops_the_team(market, tmp_path):
+    f = firm(stop_atr=0)
+    f.cfg.guard.kill_switch_file = str(tmp_path / "KILL_SWITCH")
+    (tmp_path / "KILL_SWITCH").touch()
+    assert trade_day(f, market, UP + [101] * 385) == [] and f.compliance.daily_equity
 
 
 def test_early_close_day_is_flat_by_one_pm(market):
@@ -406,3 +414,32 @@ def test_connection_cut_off_mid_reply_is_retried(monkeypatch):
             raise reply
         return io.BytesIO(reply)
     assert alpaca.AlpacaClient("k" * 10, "s" * 10, opener=opener).get("v2/x", {}) == {"ok": 1}
+
+
+def test_outside_web_client_is_https_only_limited_and_sends_no_keys(monkeypatch):
+    import io
+    import urllib.error
+    from tradingfirm.inplay import outside_data as o
+    monkeypatch.setenv("APCA_API_KEY_ID", "not-a-real-key-id")
+    monkeypatch.setenv("APCA_API_SECRET_KEY", "not-a-real-secret")
+    monkeypatch.setattr(o._time, "sleep", lambda s: None)
+    sent, replies = [], [urllib.error.HTTPError("https://x", 503, "busy", {}, None), io.BytesIO(b"hello")]
+
+    def opener(request, timeout):
+        sent.append(str(request.header_items()))
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+    web = o.Web(per_minute=60_000, opener=opener)
+    assert web.fetch("https://www.sec.gov/x") == b"hello"
+    assert not any("not-a-real" in s for s in sent)
+    with pytest.raises(ValueError):
+        web.fetch("http://www.sec.gov/x")
+    replies[:] = [urllib.error.HTTPError("https://x", 404, "gone", {}, None)]
+    with pytest.raises(SourceUnavailable, match="not found"):
+        web.fetch("https://cdn.finra.org/x")
+    monkeypatch.setattr(o, "MAX_BYTES", 3)
+    replies[:] = [io.BytesIO(b"hello")]
+    with pytest.raises(SourceUnavailable, match="larger"):
+        web.fetch("https://cdn.finra.org/x")
