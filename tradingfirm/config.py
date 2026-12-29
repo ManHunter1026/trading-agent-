@@ -174,6 +174,7 @@ STRATEGIES: dict[str, dict] = {
     "index": {
         "description": ("SPY and QQQ only, where trading costs almost nothing: follow unusually large moves "
                         "of the day, checked every 30 minutes, flat by the close."),
+        "symbols": ["SPY", "QQQ"],
         "settings": {
             "strategy": {
                 "analyst_weights": {"noise_area": 1.0}, "entry_threshold": 1.0, "exit_threshold": 1.0,

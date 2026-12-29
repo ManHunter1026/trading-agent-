@@ -135,12 +135,13 @@ The unseen years are what counts: still positive, but much weaker, and chance al
 
 ### Forward paper test
 
-`python3 -m tradingfirm.paper --dir paper_record` advances a simulated $100,000 account by every
-completed session since the last run. It places no broker orders. Finished days are never recalculated,
-a new record can't be backdated, and it refuses to continue if the strategy settings change.
+`python3 -m tradingfirm.paper_day --profile uk_us --dir paper_record/uk_us` advances a simulated $100,000
+account by every session completed since the last run, day trading with the index strategy. It places no
+broker orders. Finished days are never recalculated, a new record can't be backdated, and it refuses to
+continue if the strategy settings change. (`tradingfirm.paper` does the same for the swing strategy.)
 
-`.github/workflows/paper.yml` runs it after each US session and saves the record on the `paper-record`
-branch; open `STATUS.md` there to see how it is doing against SPY. To turn it on:
+`.github/workflows/paper.yml` runs it after each US session for both account profiles and saves the
+records on the `paper-record` branch; open `STATUS.md` there to see how each is doing. To turn it on:
 
 1. Add the repository secrets `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (paper-account keys) under
    Settings > Secrets and variables > Actions.

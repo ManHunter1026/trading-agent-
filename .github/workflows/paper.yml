@@ -1,5 +1,5 @@
-# Forward paper test (simulated money): processes each finished US session and saves the
-# record on the paper-record branch. Needs two repository secrets:
+# Forward paper test of the day-trading desk (simulated money): processes each finished US
+# session and saves one record per account profile on the paper-record branch. Needs two repository secrets:
 # APCA_API_KEY_ID and APCA_API_SECRET_KEY. Only ever use paper-account keys here.
 name: Paper trading
 on:
@@ -36,7 +36,10 @@ jobs:
         env:
           APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
-        run: python3 -m tradingfirm.paper --dir paper_record
+        run: |
+          for profile in uk_us india_lrs; do
+            python3 -m tradingfirm.paper_day --profile "$profile" --dir "paper_record/$profile"
+          done
       - name: Save the record
         working-directory: paper_record
         run: |
@@ -44,6 +47,6 @@ jobs:
           if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Paper record $(tail -n 1 daily.csv | cut -d, -f1)"
+          git commit -q -m "Paper record $(tail -n 1 uk_us/daily.csv | cut -d, -f1)"
           git push origin paper-record
-          cat STATUS.md >> "$GITHUB_STEP_SUMMARY"
+          cat */STATUS.md >> "$GITHUB_STEP_SUMMARY"

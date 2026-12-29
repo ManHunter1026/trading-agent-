@@ -34,7 +34,7 @@ from .data.alpaca import NY, AlpacaClient, AlpacaError
 from .data.feeds import Session
 from .data.universes import LAST_SESSION, UNIVERSES
 from .data.validation import DataQualityError
-from .models import Bar, Order, Position, Side, Trade
+from .models import Bar, GateResult, Order, Position, Side, Trade
 from .swing import SwingFirm
 
 UNIVERSE, UNIVERSE_ASOF, BENCHMARK = "sp100_2016", date(2016, 1, 4), "SPY"
@@ -204,11 +204,7 @@ def status_markdown(state: dict, firm: SwingFirm, cfg: FirmConfig) -> str:
         keep = lead > 0 or m["max_drawdown_pct"] < m["benchmark_max_drawdown_pct"]
         out += ["**Verdict: " + ("worth a closer look." if keep else
                 "drop it: it trails SPY and its worst drop is no smaller.") + "**", ""]
-    out += ["## Live-trading gate", "", "| Check | Now | Needs | |", "|---|---|---|---|"]
-    out += [f"| {c.name} | {c.value:,.2f} | {c.comparison} {c.threshold:,.2f} | {'✅' if c.passed else '❌'} |"
-            for c in gate.checks]
-    out += ["", f"Live trading: **{'eligible, human sign-off required' if gate.passed else 'locked'}**", "",
-            f"## Holdings ({len(b.positions)})", "", f"Cash: ${b.cash:,.0f}", ""]
+    out += [*gate_table(gate), "", f"## Holdings ({len(b.positions)})", "", f"Cash: ${b.cash:,.0f}", ""]
     if b.positions:
         out += ["| Stock | Shares | Value | Gain |", "|---|---|---|---|"]
         out += [f"| {s} | {p.qty} | ${p.qty * b.last_price[s]:,.0f} | {b.last_price[s] / p.avg_price - 1:+.1%} |"
@@ -220,15 +216,22 @@ def status_markdown(state: dict, firm: SwingFirm, cfg: FirmConfig) -> str:
     return "\n".join(out)
 
 
+def gate_table(gate: GateResult) -> list[str]:
+    return ["## Live-trading gate", "", "| Check | Now | Needs | |", "|---|---|---|---|",
+            *(f"| {c.name} | {c.value:,.2f} | {c.comparison} {c.threshold:,.2f} | {'✅' if c.passed else '❌'} |"
+              for c in gate.checks),
+            "", f"Live trading: **{'eligible, human sign-off required' if gate.passed else 'locked'}**"]
+
+
 def _write(path: Path, text: str) -> None:
     tmp = path.with_name(path.name + ".part")
     tmp.write_text(text)
     tmp.replace(path)
 
 
-def write_record(folder: Path, state: dict, firm: SwingFirm, cfg: FirmConfig) -> None:
+def write_files(folder: Path, state: dict, trades: list[Trade], status: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    _write(folder / "STATUS.md", status_markdown(state, firm, cfg))
+    _write(folder / "STATUS.md", status)
     with (folder / "daily.csv").open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["date", "bot", "spy"])
@@ -236,9 +239,10 @@ def write_record(folder: Path, state: dict, firm: SwingFirm, cfg: FirmConfig) ->
                     zip(state["daily_equity"], state["benchmark_equity"]))
     with (folder / "trades.csv").open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["symbol", "qty", "entry_ts", "entry_price", "exit_ts", "exit_price", "pnl", "exit_reason"])
-        w.writerows([t.symbol, t.qty, t.entry_ts, f"{t.entry_price:.4f}", t.exit_ts, f"{t.exit_price:.4f}",
-                     f"{t.pnl:.2f}", t.exit_reason] for t in firm.compliance.trades)
+        w.writerow(["symbol", "direction", "qty", "entry_ts", "entry_price", "exit_ts", "exit_price", "pnl",
+                    "exit_reason"])
+        w.writerows([t.symbol, t.direction, t.qty, t.entry_ts, f"{t.entry_price:.4f}", t.exit_ts,
+                     f"{t.exit_price:.4f}", f"{t.pnl:.2f}", t.exit_reason] for t in trades)
     _write(folder / "state.json", json.dumps(state, indent=1, default=str))    # last: it marks the day done
 
 
@@ -269,7 +273,7 @@ def main(argv: list[str] | None = None, client: AlpacaClient | None = None, toda
     except (AlpacaError, DataQualityError) as e:
         print(f"Paper run stopped, record unchanged: {e}", file=sys.stderr)
         return 1
-    write_record(folder, state, firm, cfg)
+    write_files(folder, state, firm.compliance.trades, status_markdown(state, firm, cfg))
     for n in notes:
         print(n)
     m = firm.compliance.metrics()

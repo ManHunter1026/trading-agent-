@@ -155,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
 
     symbols = [s.strip().upper() for s in (args.symbols or "").split(",") if s.strip()]
     if not symbols and args.strategy == "index":
-        symbols = ["SPY", "QQQ"]
+        symbols = list(STRATEGIES["index"]["symbols"])
     if not symbols and not args.csv:
         symbols = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA"]
     feed = None if inplay else CSVFeed(args.csv, symbols, args.start, args.end) if args.csv \
