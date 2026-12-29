@@ -12,6 +12,7 @@ class BrokerConfig:
     starting_cash: float = 100_000.0
     commission_per_share: float = 0.005
     slippage_bps: float = 2.0          # adverse slippage on market and stop fills
+    slippage_spreads: float = 0.0      # plus this many bid/ask gaps, where the gap is known
 
 
 @dataclass

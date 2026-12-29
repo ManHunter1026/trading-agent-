@@ -1,5 +1,6 @@
 """The stocks-in-play team: no peeking at the future, honest fills, and safe behaviour."""
 import gzip
+import json
 from datetime import date, timedelta
 
 import pytest
@@ -181,6 +182,17 @@ def test_stop_in_the_entry_minute_costs_the_stop_not_the_earlier_open(market):
     assert (t.entry_price, t.exit_price, t.exit_reason) == (100.5, 100.3, "stop")
 
 
+def test_each_stock_pays_its_own_bid_ask_gap(market):
+    f = firm(stop_atr=0)
+    f.cfg.broker.slippage_spreads = 0.5
+    (t,) = trade_day(f, market, UP + [101] + [103] * 384, spreads={"AAA": 0.10})
+    assert (t.entry_price, t.exit_price) == pytest.approx((100.55, 102.95))
+    unknown = firm(stop_atr=0)
+    unknown.cfg.broker.slippage_spreads = 0.5
+    (t,) = trade_day(unknown, market, UP + [101] + [103] * 384)
+    assert t.entry_price == pytest.approx(100.5 + 0.5 * 0.002 * 100.5)     # assumed wide, not free
+
+
 def test_shorts_need_a_down_candle_and_respect_the_short_sale_rule(market):
     down = lambda o: o.update(AAA=[100, 100.2, 99.5, 99.6, 250_000])
     path = [100, 99.8, 99.5, 99.6, 99.6] + [99.0] + [98] * 384
@@ -320,6 +332,7 @@ def test_run_command_replays_the_store_and_refuses_gaps(market, tmp_path, capsys
     assert "scout  " in out and "LOCKED" in out
     (report,) = (tmp_path / "out").glob("*/trades.csv")
     assert report.read_text().count("AAA") == 3
+    assert len(json.loads(report.with_name("summary.json").read_text())["data"]["sha256"]) == 64
     market.path(f"minutes/{DAYS[30]}").unlink()
     assert main(args) == 4 and "1 trading days are missing" in capsys.readouterr().err
 
@@ -350,7 +363,7 @@ class FakeAlpaca:
         volume = 8_000_000 if sym != "ZZZ" else 100
         bar = {"o": 10, "h": 11, "l": 9, "c": 10.5, "v": volume}
         broken = {"o": 10, "h": 9, "l": 11, "c": 10.5, "v": 5}
-        return {"bars": {sym: [{"t": "2022-02-14T14:30:00Z", **bar}, {"t": "2022-02-14T14:31:00Z", **broken}]},
+        return {"bars": {"NOT_ASKED": [], sym: [{"t": "2022-02-14T14:30:00Z", **bar}, {"t": "2022-02-14T14:31:00Z", **broken}]},
                 **more}
 
 
@@ -367,6 +380,7 @@ def test_download_stages(tmp_path):
     data.download_openings({TODAY: ["AAA"]})
     assert store.load(f"openings/{TODAY}") == {"AAA": [10, 11, 9, 10.5, 8_000_000]}
     data.download_minutes({TODAY: ["AAA"]})
+    assert sorted(store.load(f"minutes/{TODAY}")) == ["AAA", "SPY"]
     assert store.load(f"minutes/{TODAY}")["SPY"] == [[0, 10, 11, 9, 10.5, 8_000_000]]    # SPY always comes along
     data.download_spreads({TODAY: ["AAA"]})
     assert store.load(f"spreads/{TODAY}") == {"AAA": 0.04}

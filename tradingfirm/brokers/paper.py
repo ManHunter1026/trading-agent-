@@ -20,6 +20,7 @@ class PaperBroker:
         self.positions: dict[str, Position] = {}
         self.pending: list[Order] = []
         self.last_price: dict[str, float] = {}
+        self.spreads: dict[str, float] = {}        # quoted ask - bid in dollars, set by the firm
         self._ids = itertools.count(1)
 
     # ---- account view -------------------------------------------------
@@ -56,7 +57,7 @@ class PaperBroker:
                 continue
             self.pending.remove(order)
             entered_mid_bar = price != bar.open
-            f, t = self._execute(order, self._slip(price, order.side), bar.ts)
+            f, t = self._execute(order, self._slip(price, order.side, bar.symbol), bar.ts)
             fills.append(f)
             trades += t
 
@@ -67,7 +68,7 @@ class PaperBroker:
                 price, reason = hit
                 side = Side.SELL if pos.qty > 0 else Side.BUY
                 if reason == "stop":
-                    price = self._slip(price, side)
+                    price = self._slip(price, side, bar.symbol)
                 order = Order(bar.symbol, side, abs(pos.qty), bar.ts, reason, id=next(self._ids))
                 f, t = self._execute(order, price, bar.ts)
                 fills.append(f)
@@ -85,14 +86,15 @@ class PaperBroker:
             return [], []
         side = Side.SELL if pos.qty > 0 else Side.BUY
         order = Order(symbol, side, abs(pos.qty), ts, reason, id=next(self._ids))
-        f, t = self._execute(order, self._slip(price, side), ts)
+        f, t = self._execute(order, self._slip(price, side, symbol), ts)
         self.last_price[symbol] = price
         return [f], t
 
     # ---- internals ----------------------------------------------------
-    def _slip(self, price: float, side: Side) -> float:
+    def _slip(self, price: float, side: Side, symbol: str) -> float:
         bps = self.cfg.slippage_bps / 10_000
-        return price * (1 + bps) if side == Side.BUY else price * (1 - bps)
+        gap = self.cfg.slippage_spreads * self.spreads.get(symbol, 0.0)
+        return price * (1 + bps) + gap if side == Side.BUY else price * (1 - bps) - gap
 
     @staticmethod
     def _entry_price(order: Order, bar: Bar) -> float | None:

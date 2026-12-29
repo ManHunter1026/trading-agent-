@@ -74,6 +74,7 @@ class InPlayFirm:
     def __init__(self, cfg: FirmConfig, journal_path: str | Path | None = None, broker=None):
         self.cfg = cfg
         self.scout: Scout | None = None
+        self.data_fingerprint: str | None = None
         self.bus = MessageBus(journal_path)
         self.broker = broker or PaperBroker(cfg.broker)
         self.analysts = meeting(cfg.inplay, cfg.risk.allow_short)
@@ -110,6 +111,13 @@ class InPlayFirm:
                      trigger=c.trigger,
                      stop_distance=play.stop_atr * c.atr if play.stop_atr else None)
 
+    @staticmethod
+    def _gaps(chosen: list[Candidate], morning: Morning) -> dict[str, float]:
+        """Bid/ask gap per stock. An unknown one is assumed to be as wide as the widest known."""
+        known = {c.symbol: morning.spreads[c.symbol] / c.trigger for c in chosen if c.symbol in morning.spreads}
+        worst = max(known.values(), default=0.002)
+        return {c.symbol: known.get(c.symbol, worst) * c.trigger for c in chosen}
+
     def _stopped_by_hand(self) -> bool:
         path = self.cfg.guard.kill_switch_file
         return bool(path) and os.path.exists(path)
@@ -119,6 +127,8 @@ class InPlayFirm:
         opened, length = datetime.combine(d, REGULAR_OPEN, NY), session_minutes(d)
         self.risk.start_day()
         chosen = [] if self._stopped_by_hand() else self.decide(ranked, morning)
+
+        self.broker.spreads = self._gaps(chosen, morning)
 
         steps: list[list[Bar]] = [[] for _ in range(length)]
         for c in chosen:
@@ -155,6 +165,10 @@ class InPlayFirm:
         if gone := [d for d in scout.book.days if days[0] <= d <= days[-1] and d not in set(days)]:
             raise DataQualityError(f"{len(gone)} trading days are missing, first {gone[0]}; run prepare again")
         firm = cls(cfg, journal_path)
+        years = range(int(days[0][:4]) - 1, int(days[-1][:4]) + 1)
+        firm.data_fingerprint = store.fingerprint(
+            ["funds", "outside/vix", "outside/filings", *(f"{k}/{y}" for y in years for k in ("daily", "splits")),
+             *(f"{k}/{d}" for d in scout.book.days for k in ("openings", "minutes", "spreads", "outside/short"))])
         firm.run(days, scout, store, OutsideFacts(store, scout.book.days), on_day)
         return firm
 

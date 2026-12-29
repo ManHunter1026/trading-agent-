@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from statistics import fmean, median
 
-from ..data.alpaca import RateLimit
+from ..data.alpaca import RateLimit, _default_opener
 from .market_data import Store
 
 VIX_URL = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
@@ -44,7 +44,7 @@ class Web:
     """Plain downloads over https, politely rate limited."""
 
     def __init__(self, per_minute: float = 300, opener: Callable | None = None, tries: int = 3):
-        self._limit, self._open, self._tries = RateLimit(per_minute), opener or urllib.request.urlopen, tries
+        self._limit, self._open, self._tries = RateLimit(per_minute), opener or _default_opener(), tries
 
     def fetch(self, url: str) -> bytes:
         if not url.startswith("https://"):

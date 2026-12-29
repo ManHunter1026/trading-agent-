@@ -14,6 +14,7 @@ Stages, each cached on disk so an interrupted download resumes where it stopped:
 from __future__ import annotations
 
 import gzip
+import hashlib
 import itertools
 import json
 import string
@@ -29,7 +30,7 @@ from statistics import median
 
 from ..config import InPlayConfig
 from ..data.alpaca import NY, REGULAR_OPEN, AlpacaClient, session_close
-from ..security import make_private, private_dir
+from ..security import make_private, private_dir, sha256_file
 
 Row = list            # [key, open, high, low, close, volume]
 MARKET = "SPY"        # always downloaded: gives the trading calendar and the market's direction
@@ -56,6 +57,14 @@ class Store:
     def has(self, name: str) -> bool:
         return self.path(name).exists()
 
+    def fingerprint(self, names: Iterable[str]) -> str:
+        """One hash over these files, so a result can be traced to the exact data behind it."""
+        h = hashlib.sha256()
+        for name in sorted(names):
+            if self.has(name):
+                h.update(f"{name}:{sha256_file(self.path(name))}\n".encode())
+        return h.hexdigest()
+
     def load(self, name: str):
         with gzip.open(self.path(name), "rt") as f:
             return json.load(f)
@@ -77,13 +86,15 @@ class MarketData:
     # ---- requests ------------------------------------------------------------
     def bars(self, symbols: Iterable[str], start: str, end: str, timeframe: str) -> dict[str, list[dict]]:
         out: dict[str, list[dict]] = defaultdict(list)
-        params = {"symbols": ",".join(symbols), "timeframe": timeframe, "start": start, "end": end,
+        asked = set(symbols)                     # anything else in a reply is ignored
+        params = {"symbols": ",".join(sorted(asked)), "timeframe": timeframe, "start": start, "end": end,
                   "limit": 10_000, "feed": "sip", "adjustment": "raw",
                   "asof": "-"}                   # the ticker as printed that day, no renaming
         while True:
             page = self.client.get("v2/stocks/bars", params)
             for sym, rows in (page.get("bars") or {}).items():
-                out[sym] += rows
+                if sym in asked:
+                    out[sym] += rows
             if not page.get("next_page_token"):
                 return out
             params["page_token"] = page["next_page_token"]
@@ -196,7 +207,8 @@ class MarketData:
             while True:
                 page = self.client.get("v2/stocks/quotes", params)
                 for sym, quotes in (page.get("quotes") or {}).items():
-                    gaps[sym] += [q["ap"] - q["bp"] for q in quotes if 0 < q["bp"] < q["ap"]]
+                    if sym in wanted[day]:
+                        gaps[sym] += [q["ap"] - q["bp"] for q in quotes if 0 < q["bp"] < q["ap"]]
                 if not page.get("next_page_token"):
                     break
                 params["page_token"] = page["next_page_token"]

@@ -189,7 +189,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if inplay:
             firm = InPlayFirm.replay(cfg, args.data_dir, args.start, args.end, journal, progress)
-            metrics, data_info = firm.compliance.metrics(), {"source": "inplay", "path": args.data_dir}
+            metrics, data_info = firm.compliance.metrics(), {
+                "source": "inplay", "path": args.data_dir, "sha256": firm.data_fingerprint}
         else:
             metrics = firm.run(feed, on_day=progress)
     except DataQualityError as e:
