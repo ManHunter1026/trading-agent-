@@ -125,13 +125,18 @@ python3 -m tradingfirm.download --symbols SPY,QQQ --start 2023-12-01 --end 2026-
 python3 -m tradingfirm.run --strategy index --csv data/index.csv --trade-from 2024-01-02 --profile uk_us
 ```
 
-| After costs | 2021-2023 (used to choose it) | 2024-2026 (never seen, run once) |
-|---|---|---|
-| `uk_us` (buys and shorts) | +37.6%, worst drop 5.2%, profit factor 1.35 | +14.5%, worst drop 10.1%, profit factor 1.16 |
-| `india_lrs` (buys only) | +19.2%, worst drop 2.7%, profit factor 1.49 | +0.9%, worst drop 5.3%, profit factor 1.03 |
-| SPY, simply held | +28.9% | +61.3%, worst drop 18.7% |
+| After costs: return, worst drop | 2016-2020 (extra check) | 2021-2023 (used to choose it) | 2024-2026 (never seen, run once) |
+|---|---|---|---|
+| `uk_us` (buys and shorts) | +22.5%, 9.5% | +37.6%, 5.2% | +14.5%, 10.1% |
+| `india_lrs` (buys only) | +8.4%, 4.6% | +19.2%, 2.7% | +0.9%, 5.3% |
+| SPY, simply held (dividends included) | +114.6%, 33.8% | +32.8%, 24.5% | +61.4%, 18.8% |
 
-The unseen years are what counts: still positive, but much weaker, and chance alone can't be ruled out.
+Over all 11 years that is about 6% a year with shorts and 2.5% without, and 4 of the 11 years with shorts
+were flat or slightly negative. The rule's authors already had the years up to early 2024, so 2024-2026 is
+the fairest test: still positive, but much weaker, and chance alone can't be ruled out.
+
+The same rule was also tried on the 14 next most traded funds (IWM, HYG, EEM, GLD, TLT, LQD, EFA, XLF, GDX,
+XLK, DIA, XLE, XLV, FXI) over 2016-2023. None passed: they cost more to trade than the rule earns there.
 
 ### Forward paper test
 
