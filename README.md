@@ -139,6 +139,31 @@ the fairest test: still positive, but much weaker, and chance alone can't be rul
 The same rule was also tried on the 14 next most traded funds (IWM, HYG, EEM, GLD, TLT, LQD, EFA, XLF, GDX,
 XLK, DIA, XLE, XLV, FXI) over 2016-2023. None passed: they cost more to trade than the rule earns there.
 
+### Indian markets: tested, not used
+
+Both tests use index prices as a stand-in for the funds (BANKBEES, NIFTYBEES), Indian charges at 5 lakh rupees a trade, and an
+**assumed** slippage. Rules were written down before any result, with nothing tuned for India. The research scripts are not in this repo.
+
+**Same day (the `index` rule on BANK NIFTY, 2015 to April 2026):** a loss. Round trip about 6.5 bp, of which 1 bp a fill is assumed.
+
+| After charges | 2015-2020 | 2021-2026 | Worst drop 2021-2026 |
+|---|---|---|---|
+| Buys and shorts | -23.4% | -36.6% | 45.6% |
+| Buys only | -2.9% | -13.7% | 22.7% |
+
+**One to five days (NIFTY 50 and BANK NIFTY, buys only, 2010-10-18 to 2018):** none of five rules passed. Round trip about 8.7 bp, of
+which 3 bp a fill is assumed. A pass needed a 95% range above zero and more per day held than owning the index (4.2 bp).
+
+| Rule | Trades | Net per trade, bp (95% range) |
+|---|---|---|
+| Buy a pullback | 145 | +10.0 (-30 to +54) |
+| Buy after three falls | 250 | -1.5 (-30 to +25) |
+| Buy a 20-day high | 263 | +15.7 (-21 to +52) |
+| Hold overnight only | 4033 | +2.3 (-0.0 to +4.7) |
+| Turn of the month | 198 | +22.6 (-27 to +72) |
+
+2019-2026 was deliberately not run for the one-to-five-day rules, so it is still unseen.
+
 ### Forward paper test
 
 `python3 -m tradingfirm.paper_day --profile uk_us --dir paper_record/uk_us` advances a simulated $100,000
