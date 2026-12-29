@@ -100,6 +100,18 @@ with a profit after costs. It trades the best forecasts and refuses expected los
 python3 -m tradingfirm.inplay.learn --start 2021-01-04 --end 2023-12-29 --out model.json
 ```
 
+**Result: it does not make money, so do not trade it.** On 2022 and 2023, each forecast from earlier years
+only, it earned +12.4% and +6.0%. On 2024-2026, which it had never seen, it lost:
+
+| 2024-2026, after costs, run once | Return | Worst drop | Profit factor | Trades |
+|---|---|---|---|---|
+| `uk_us` (buys and shorts) | -23.9% | 26.4% | 0.91 | 5,403 |
+| `india_lrs` (buys only) | -9.2% | 10.9% | 0.93 | 2,799 |
+
+The forecasts still pointed the right way. Trading these stocks simply became dearer: a round trip went
+from 0.23% to 0.31% of the money traded, which is more than the edge. VIX and short-selling data made the
+forecasts slightly worse on 2021-2023 and were left out. Company filings are untested.
+
 ### Index (`--strategy index`)
 
 SPY and QQQ only, because they cost almost nothing to trade. Every 30 minutes from 10:00 it asks whether
