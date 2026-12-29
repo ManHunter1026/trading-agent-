@@ -343,6 +343,7 @@ def test_run_command_replays_the_store_and_refuses_gaps(market, tmp_path, capsys
     for d in DAYS[29:32]:
         busy("AAA", day=d)(market)
         market.save(f"minutes/{d}", {"AAA": bars(UP + [101] * 385), MARKET: bars([100] * 390)})
+        market.save(f"spreads/{d}", {"AAA": 0.02})
     args = ["--strategy", "inplay", "--data-dir", str(market.root), "--out", str(tmp_path / "out")]
     market.save("daily/2021", {})
     market.save("splits/2021", {"splits": {}, "renamed": []})

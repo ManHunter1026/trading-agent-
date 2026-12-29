@@ -163,7 +163,8 @@ STRATEGIES: dict[str, dict] = {
                                     "min_trades": 20, "min_trading_days": 252}}},
     "inplay": {"description": ("Each morning, the few stocks trading on unusual volume: buy or sell the "
                                "break of their opening range, flat by the close (see InPlayConfig)."),
-               "settings": {}},
+               # No visible bid/ask gap, no trade
+               "settings": {"inplay": {"limits": {"spread_bps": [0.0, None]}}}},
     "slow": {
         "description": ("One entry per stock per day at most, decided every 30 minutes, "
                         "wide stop, held until the close."),
