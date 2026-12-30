@@ -105,6 +105,10 @@ class ClosingConfig:
     bond_sessions: int = 3             # month_end_bonds: held for the month's last sessions
     cash_buffer_pct: float = 1.0       # held back per buy in case the auction prints higher
     max_drawdown_pct: float = 15.0     # sell everything and halt past this loss from the peak
+    bills: bool = True                 # money no rule wants waits in Treasury bills ...
+    bills_min_yield_pct: float = 1.0   # ... while they have paid at least this much a year ...
+    bills_days: int = 63               # ... over this many sessions ...
+    bills_cost_bps: float = 1.0        # ... at this cost per dollar moved in or out (half the gap is 0.5)
 
 
 @dataclass

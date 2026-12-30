@@ -7,12 +7,14 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from tradingfirm import paper_close, paper_day
-from tradingfirm.closing import BOND_FUNDS, FUNDS, RULES, STOCK_FUNDS, ClosingFirm, Late, Session, View, cutler_rsi, wilder_rsi
+from tradingfirm.closing import (BILLS, BOND_FUNDS, FUNDS, RULES, STOCK_FUNDS, ClosingFirm, Late, Session, View, cutler_rsi,
+                                 wilder_rsi)
 from tradingfirm.config import FirmConfig
 from tradingfirm.data.alpaca import AlpacaClient, AlpacaError, session_close
 from tradingfirm.data.holidays import holidays, is_session, sessions_left_in_month
 from tradingfirm.data.validation import DataQualityError
 from tradingfirm.models import Bar
+from tradingfirm.run import main
 
 
 def cfg():
@@ -34,6 +36,7 @@ def market(n, seed=5, start=date(2022, 1, 3)):
                 high, low = max(was, now) * (1 + abs(rng.gauss(0, 0.002))), min(was, now) * (1 - abs(rng.gauss(0, 0.002)))
                 late[f], close[f] = Late(high, low, now), now * (1 + rng.gauss(0, 0.0008))
                 price[f] = close[f]
+            close[BILLS] = 90 * 1.00016 ** len(out)                              # bills that pay 4% a year
             out.append(Session(day, close, late))
         day += timedelta(days=1)
     return out
@@ -116,7 +119,8 @@ def test_every_fill_is_the_official_close_and_nothing_is_borrowed():
             assert t.entry_price == pytest.approx(close[t.entry_ts.date()][t.symbol] * 1.0001)
     open_profit = sum(p.qty * (d.broker.last_price[f] - p.avg_price) - p.entry_fees
                       for d in firm.desks for f, p in d.broker.positions.items())
-    assert firm.equity() == pytest.approx(100_000 + sum(t.pnl for t in trades) + open_profit)
+    interest = sum(d.interest for d in firm.desks)
+    assert interest > 0 and firm.equity() == pytest.approx(100_000 + sum(t.pnl for t in trades) + open_profit + interest)
 
 
 def test_orders_use_the_price_before_the_close_not_the_close():
@@ -149,7 +153,53 @@ def test_split_changes_nothing_and_dividend_is_counted():
     late = run(paid)
     open_profit = sum(p.qty * (d.broker.last_price[f] - p.avg_price) - p.entry_fees
                       for d in late.desks for f, p in d.broker.positions.items())
-    assert late.equity() == pytest.approx(100_000 + sum(t.pnl for t in late.compliance.trades) + open_profit)
+    interest = sum(d.interest for d in late.desks)
+    assert late.equity() == pytest.approx(100_000 + sum(t.pnl for t in late.compliance.trades) + open_profit + interest)
+
+
+def bills(data, daily, **dividend_on):
+    """The same days with Treasury bills that move by `daily`, a list or one number."""
+    out, price = [], 90.0
+    for i, s in enumerate(data):
+        price *= 1 + (daily[i] if isinstance(daily, list) else daily)
+        out.append(replace(s, close={**s.close, BILLS: price}))
+    return out
+
+
+def test_idle_money_earns_bill_interest_worked_out_by_hand():
+    alone = cfg()
+    alone.closing.rules = ["month_end_bonds"]
+    quiet = next(i for i in range(300, 330) if sessions_left_in_month(DATA[i].day) > 6)
+    desk = run(bills(DATA, 0.0002)[:quiet + 3], n=quiet, config=alone).desks[0]
+    first = 100_000 * (1 - 0.0001)                                               # day 1: all money moves in
+    second = first * 1.0002                                                      # then it stays and grows
+    third = second * 1.0002
+    assert not desk.broker.positions and desk.broker.cash == desk.parked == pytest.approx(third, abs=1e-3)
+    assert desk.interest == pytest.approx(third - 100_000, abs=1e-3)
+
+    paid = bills(DATA, 0.0002)
+    paid[quiet + 1] = replace(paid[quiet + 1], close={**paid[quiet + 1].close, BILLS: paid[quiet].close[BILLS] / 2},
+                              split={BILLS: 2.0}, dividend={BILLS: paid[quiet].close[BILLS] / 2 * 0.0002})
+    again = run(paid[:quiet + 2], n=quiet, config=alone).desks[0]                # the same day, paid out, with a split
+    assert again.broker.cash == pytest.approx(second, abs=1e-3)
+
+
+def test_bills_wait_for_a_yield_worth_the_cost_and_know_only_the_past():
+    poor = run(bills(DATA, 0.00003))                                             # 0.8% a year
+    assert all(d.interest == d.parked == 0 for d in poor.desks)
+    jump = [0.0] * 310 + [0.003] + [0.0] * 200                                   # pays 1.2% a year only once day 310 is over
+    before, after = (run(bills(DATA, jump)[:n]) for n in (311, 312))
+    assert all(d.parked == 0 for d in before.desks) and sum(d.parked for d in after.desks) > 0
+    off = cfg()
+    off.closing.bills = False
+    assert all(d.interest == d.parked == 0 for d in run(DATA, config=off).desks)
+
+
+def test_bills_change_neither_the_trades_nor_their_number():
+    with_bills, without = run(DATA), run(bills(DATA, 0.0))
+    key = lambda firm: [(t.symbol, t.entry_ts, t.exit_ts, t.exit_reason) for t in firm.compliance.trades]  # noqa: E731
+    assert key(with_bills) == key(without) and with_bills.equity() > without.equity()
+    assert BILLS not in {t.symbol for t in with_bills.compliance.trades}
 
 
 def crash(at, size):
@@ -162,7 +212,7 @@ def crash(at, size):
 
 def test_brake_sells_everything_and_stays_out(tmp_path):
     firm = run(crash(305, 0.6)[:320])
-    assert firm.halted == "drawdown_brake" and firm.exposure() == 0
+    assert firm.halted == "drawdown_brake" and firm.exposure() == 0 and all(d.parked == 0 for d in firm.desks)
     last = max(t.exit_ts for t in firm.compliance.trades)
     assert last.date() == DATA[306].day
     assert not run(crash(305, 0.05)[:320]).halted
@@ -196,6 +246,7 @@ def test_daily_runs_match_one_continuous_run(chunks):
     assert n == 400 and state["started"] == DATA[299].day.isoformat()
     assert b.daily_equity == [(d, pytest.approx(e)) for d, e in a.daily_equity]
     assert b.benchmark_equity == pytest.approx(a.benchmark_equity)
+    assert [(d.parked, d.interest) for d in firm.desks] == [pytest.approx((d.parked, d.interest)) for d in whole.desks]
     assert [(t.symbol, t.qty, t.entry_ts, t.exit_ts, t.pnl) for t in b.trades] == \
         [(t.symbol, t.qty, t.entry_ts, t.exit_ts, pytest.approx(t.pnl)) for t in a.trades]
 
@@ -222,16 +273,17 @@ def test_the_live_record_of_the_index_desk_still_fits():
 class FakeClient:
     """Serves DATA the way Alpaca does. SPY pays $1.50 on `paid`, QQQ splits 2 for 1 on `cut`."""
 
-    def __init__(self, paid=None, cut=None, thin=None, no_auction=None, bad_auction=None):
+    def __init__(self, paid=None, cut=None, thin=None, no_auction=None, bad_auction=None, bad="all"):
+        self.bad = bad
         self.paid, self.cut, self.thin, self.no_auction, self.bad_auction = paid, cut, thin, no_auction, bad_auction
 
     def traded(self, s, fund, x):
         return x / 2 if fund == "QQQ" and self.cut and s.day >= self.cut else x
 
     def iter_bars(self, symbols, start, end, adjustment, timeframe):
-        assert symbols == list(FUNDS)
+        assert symbols == [*FUNDS, BILLS] if timeframe == "1Day" else list(FUNDS)
         for s in DATA:
-            for f in FUNDS if start <= s.day <= end else ():
+            for f in symbols if start <= s.day <= end else ():
                 close = self.traded(s, f, s.close[f])
                 if timeframe == "1Day":
                     k = 0.5 if f == "QQQ" and self.cut and s.day < self.cut and adjustment != "raw" else 1.0
@@ -251,7 +303,7 @@ class FakeClient:
                         ts += timedelta(minutes=15)
 
     def closing_prices(self, symbols, start, end):
-        return {(s.day, f): self.traded(s, f, s.close[f]) * (1.05 if s.day == self.bad_auction else 1)
+        return {(s.day, f): self.traded(s, f, s.close[f]) * (1.05 if s.day == self.bad_auction and self.bad in (f, "all") else 1)
                 for s in DATA for f in symbols if start <= s.day <= end and s.day != self.no_auction}
 
 
@@ -277,6 +329,8 @@ def test_fetch_refuses_thin_days_and_odd_closing_prices():
         paper_close.fetch(FakeClient(thin=day), start, end, day)
     with pytest.raises(DataQualityError, match="looks wrong"):
         paper_close.fetch(FakeClient(bad_auction=day), start, end, day)
+    with pytest.raises(DataQualityError, match="Treasury-bill fund"):
+        paper_close.fetch(FakeClient(bad_auction=day, bad=BILLS), start, end, day)
     got = paper_close.fetch(FakeClient(no_auction=day), start, end, day)         # then the last trade counts
     assert got[250].close["SPY"] == pytest.approx(DATA[250].close["SPY"] * 1.0001)
 
@@ -290,6 +344,7 @@ def test_command_line_is_idempotent_and_uses_completed_days_only(tmp_path, monke
     assert state["started"] == DATA[299].day.isoformat()                         # today is not finished yet
     status = (folder / "STATUS.md").read_text()
     assert "too early" in status and "locked" in status and "Bonds at month end" in status
+    assert "from Treasury bills" in status and "$-" not in status
     before = (folder / "state.json").read_bytes()
     assert go(DATA[300].day) == 0 and "Nothing new" in capsys.readouterr().out
     assert (folder / "state.json").read_bytes() == before
@@ -327,3 +382,9 @@ def test_exchange_calendar():
         *(holidays(y) for y in range(2021, 2025)))
     assert is_session(date(2021, 12, 31))                                        # New Year's Day 2022 was a Saturday
     assert [sessions_left_in_month(date(2024, 3, d)) for d in (22, 25, 26, 27, 28)] == [4, 3, 2, 1, 0]    # Good Friday
+
+
+def test_the_main_command_points_to_the_closing_desks_own_program(capsys):
+    with pytest.raises(SystemExit):
+        main(["--strategy", "closing"])
+    assert "tradingfirm.paper_close" in capsys.readouterr().err

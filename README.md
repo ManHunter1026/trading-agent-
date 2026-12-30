@@ -181,9 +181,10 @@ data. Pass marks were written down first. Four earned a paper trial; none met ev
 | Front-running rebalancers | -0.8% | 13.3% | failed |
 | Last half hour, SPY | -4.0% | 36.3% | failed |
 
-This code, a quarter of the money per rule, November 2016 to December 2026: +4.0% a year, worst drop 6.6%, about
-14% of the money in use on average. SPY held made far more (+310% in total against +49%) with a 33.7% drop. Expect less than the
-test: the four rules were picked on these same years.
+This code, a quarter of the money per rule, November 2016 to December 2026: +5.7% a year, worst drop 6.5%. The rules
+use only 14% of the money on average; the rest waits in a Treasury-bill fund (`BIL`) while bills pay at least 1% a
+year. That interest is 1.6 of the 5.7 points. SPY held made far more (+310% in total against +76%) with a 33.7% drop.
+Expect less than the test: the four rules were picked on these same years.
 
 **Prediction models.** Next-day or same-day direction: ridge, LightGBM and Chronos-2 were all right less often than
 always saying "up" (5 of 5 failed). Size of tomorrow's move: a simple model of recent swings plus the VIX clearly beat

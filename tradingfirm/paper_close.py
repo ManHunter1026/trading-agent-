@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import stdev
 
-from .closing import BENCHMARK, FUNDS, ClosingFirm, Late, Session
+from .closing import BENCHMARK, BILLS, FUNDS, ClosingFirm, Late, Session
 from .config import PROFILES, FirmConfig
 from .data.alpaca import NY, AlpacaClient, AlpacaError, RateLimit, session_close
 from .data.validation import DataQualityError
@@ -31,6 +31,7 @@ from .models import Bar, Position, Trade
 from .paper import gate_table, write_files
 from .paper_day import verdict
 
+PRICED = (*FUNDS, BILLS)
 HISTORY_DAYS = 330         # calendar days behind the first new session (rsi25 needs 200 sessions)
 ENOUGH = 252               # sessions before the record is worth judging
 STEP = 15                  # minutes per bar of the day so far
@@ -52,8 +53,8 @@ def day_so_far(bars: list[Bar], day: date, minutes_before: int) -> tuple[Late, f
 def fetch(client: AlpacaClient, start: date, end: date, trade_from: date, minutes_before: int = 15) -> list[Session]:
     """Every session from `start`. From `trade_from` on they include the day so far."""
     daily = {how: {(b.ts.date(), b.symbol): b.close for b in client.iter_bars(
-        list(FUNDS), start, end, adjustment=how, timeframe="1Day")} for how in ("raw", "split", "all")}
-    auction = client.closing_prices(list(FUNDS), start, end)
+        list(PRICED), start, end, adjustment=how, timeframe="1Day")} for how in ("raw", "split", "all")}
+    auction = client.closing_prices(list(PRICED), start, end)
     bars: dict[tuple[date, str], list[Bar]] = defaultdict(list)
     for b in client.iter_bars(list(FUNDS), trade_from, end, adjustment="raw", timeframe=f"{STEP}Min"):
         bars[b.ts.date(), b.symbol].append(b)
@@ -61,12 +62,12 @@ def fetch(client: AlpacaClient, start: date, end: date, trade_from: date, minute
     sessions, before = [], None
     for day in sorted({d for d, _ in daily["raw"]}):
         close, late, split, dividend = {}, {}, {}, {}
-        for fund in FUNDS:
+        for fund in PRICED:
             key, old = (day, fund), (before, fund)
             if any(key not in prices for prices in daily.values()):
                 raise DataQualityError(f"no {fund} price for {day}; try again later")
             close[fund] = auction.get(key, daily["raw"][key])
-            if day >= trade_from:
+            if day >= trade_from and fund in FUNDS:
                 late[fund], last = day_so_far(bars[key], day, minutes_before)
                 close[fund] = auction.get(key, last)
                 if abs(close[fund] / last - 1) > 0.02:       # the most ever seen since 2016 is 1%
@@ -80,6 +81,10 @@ def fetch(client: AlpacaClient, start: date, end: date, trade_from: date, minute
                                                                    / (daily["all"][key] / daily["split"][key]))
                 if paid >= MIN_DIVIDEND:
                     dividend[fund] = paid
+        if before:
+            growth = (close[BILLS] + dividend.get(BILLS, 0.0)) * split.get(BILLS, 1.0) / sessions[-1].close[BILLS] - 1
+            if abs(growth) > 0.005:                          # the most ever seen since 2016 is 0.08%
+                raise DataQualityError(f"the price of the Treasury-bill fund on {day} looks wrong: {close[BILLS]}")
         sessions.append(Session(day, close, late, split, dividend))
         before = day
     return sessions
@@ -89,7 +94,7 @@ def fetch(client: AlpacaClient, start: date, end: date, trade_from: date, minute
 def fingerprint(cfg: FirmConfig) -> str:
     """Hash of everything that decides what the desk does."""
     rules = {k: v for k, v in cfg.to_dict().items() if k in ("broker", "closing", "guard", "gate")}
-    return hashlib.sha256(json.dumps([rules, FUNDS], sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([rules, PRICED], sort_keys=True).encode()).hexdigest()
 
 
 def save(firm: ClosingFirm, meta: dict) -> dict:
@@ -99,7 +104,7 @@ def save(firm: ClosingFirm, meta: dict) -> dict:
             "daily_equity": [[d.isoformat(), e] for d, e in books.daily_equity],
             "rules": {d.name: {"cash": d.broker.cash, "last_price": d.broker.last_price,
                                "positions": [asdict(p) for p in d.broker.positions.values()],
-                               "memory": d.memory, "held": d.held,
+                               "memory": d.memory, "held": d.held, "parked": d.parked, "interest": d.interest,
                                "daily_equity": [e for _, e in d.compliance.daily_equity],
                                "trades": [asdict(t) for t in d.compliance.trades]} for d in firm.desks}}
 
@@ -116,6 +121,7 @@ def restore(firm: ClosingFirm, state: dict) -> None:
         b.cash, b.last_price = s["cash"], dict(s["last_price"])
         b.positions = {p["symbol"]: Position(**{**p, "entry_ts": ts(p["entry_ts"])}) for p in s["positions"]}
         desk.memory, desk.held = dict(s["memory"]), dict(s["held"])
+        desk.parked, desk.interest = s["parked"], s["interest"]
         c.equity_curve = list(s["daily_equity"])
         c.daily_equity = list(zip(days, c.equity_curve))
         c.trades.extend(Trade(**{**t, "entry_ts": ts(t["entry_ts"]), "exit_ts": ts(t["exit_ts"])})
@@ -158,8 +164,8 @@ def _run(sessions: list[Session], last: date, state: dict | None, meta: dict, cf
 # ---- report ---------------------------------------------------------------
 # What this same code earned after costs from 2016-11-01 to 2026-12-28 (--test-from 2016-11-01):
 # average return and usual swing (standard deviation), % a year.
-TESTED = {"panic": (6.0, 7.8), "panic_rsi": (5.2, 7.5), "rsi25": (2.3, 6.9), "month_end_bonds": (2.6, 3.5),
-          "all": (4.0, 4.6)}
+TESTED = {"panic": (7.4, 7.8), "panic_rsi": (6.9, 7.5), "rsi25": (4.1, 6.9), "month_end_bonds": (4.3, 3.5),
+          "all": (5.7, 4.6)}
 NAMES = {"panic": "Panic: buy a close near the day's low", "panic_rsi": "Panic after three bad days",
          "rsi25": "Dip in a rising fund", "month_end_bonds": "Bonds at month end"}
 
@@ -169,6 +175,10 @@ def expected(rule: str, sessions: int) -> tuple[float, float]:
     mean, swing = TESTED[rule]
     years = sessions / 252
     return mean * years - 1.645 * swing * years ** 0.5, mean * years + 1.645 * swing * years ** 0.5
+
+
+def dollars(amount: float) -> str:
+    return f"{'-' if amount < 0 else '+'}${abs(amount):,.0f}"
 
 
 def status_markdown(state: dict, firm: ClosingFirm) -> str:
@@ -183,7 +193,9 @@ def status_markdown(state: dict, firm: ClosingFirm) -> str:
         f"| Value of ${start:,.0f} | ${equity[-1]:,.0f} | ${state['benchmark_equity'][-1]:,.0f} |",
         f"| Return after costs | {m['return_pct']:+.2f}% | {m['benchmark_return_pct']:+.2f}% |",
         f"| Worst drop | {m['max_drawdown_pct']:.2f}% | {m['benchmark_max_drawdown_pct']:.2f}% |",
-        f"| Money in use now | {100 * firm.exposure():.0f}% | 100% |", ""]
+        f"| Money in use now | {100 * firm.exposure():.0f}% | 100% |", "",
+        f"Included above: {dollars(sum(d.interest for d in firm.desks))} from Treasury bills, where money that no rule "
+        f"wants waits (now ${sum(d.parked for d in firm.desks):,.0f}).", ""]
     if firm.halted:
         lines += [f"**HALTED ({firm.halted.replace('_', ' ')}).** It sold everything and will not trade again.", ""]
     lines += [
@@ -197,7 +209,7 @@ def status_markdown(state: dict, firm: ClosingFirm) -> str:
         lines.append(f"| {NAMES[d.name]} | {r['return_pct']:+.2f}% | {low:+.1f}% to {high:+.1f}% | {r['trades']} | "
                      f"{f'''{100 * r['win_rate']:.0f}%''' if r['trades'] else '-'} | {', '.join(d.broker.positions) or 'nothing'} |")
     lines += ["", *gate_table(firm.compliance.gate()), "",
-              "Drops are measured at the close. Taxes, currency costs and interest on idle cash are not included.", ""]
+              "Drops are measured at the close. Taxes and currency costs are not included.", ""]
     return "\n".join(lines)
 
 
@@ -213,7 +225,9 @@ def test_report(firm: ClosingFirm) -> str:
                    f"{m['max_drawdown_pct']:>10.1f}%{m['trades']:>7}{100 * m['win_rate']:>5.0f}%{sum(each) / max(len(each), 1):>+9.2f}%")
     m = firm.compliance.metrics()
     out += [f"total {m['return_pct']:+.1f}%, SPY held {m['benchmark_return_pct']:+.1f}% with a worst drop of "
-            f"{m['benchmark_max_drawdown_pct']:.1f}%", "by year: " + " ".join(_years(firm))]
+            f"{m['benchmark_max_drawdown_pct']:.1f}%",
+            f"of which Treasury bills on idle money {dollars(sum(d.interest for d in firm.desks))}",
+            "by year: " + " ".join(_years(firm))]
     return "\n".join(out)
 
 

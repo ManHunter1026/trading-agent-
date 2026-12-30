@@ -14,6 +14,8 @@ so every rule can be judged, and dropped, on its own.
 
 Every session: 15 minutes before the close each rule looks at the day so far and sends its orders.
 They all fill in the closing auction, at the official closing price. Nothing else is ever traded.
+
+Money that no rule wants, 86% of it on an average day, waits in a Treasury-bill fund and earns interest.
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ from .models import Bar, Order, Side
 
 STOCK_FUNDS, BOND_FUNDS, BENCHMARK = ("SPY", "QQQ", "IWM", "EFA", "EEM"), ("IEF", "TLT"), "SPY"
 FUNDS = (*STOCK_FUNDS, *BOND_FUNDS)
+BILLS = "BIL"                     # Treasury bills of 1 to 3 months: where idle money waits
 HISTORY = 260                     # closes kept per fund; the longest rule needs 199
 
 
@@ -143,6 +146,7 @@ class RuleDesk(Agent):
         self.compliance = ComplianceOfficer(self.bus, cfg.gate, money)
         self.memory = dict.fromkeys(self.funds, 0)
         self.held = dict.fromkeys(self.funds, 0.0)          # 0 to 1 of each fund's share of the money
+        self.parked = self.interest = 0.0                   # dollars of its cash now in bills, and earned there
 
     def corporate_actions(self, session: Session) -> None:
         """Splits change the number of shares. Dividends arrive as cash and lower the price paid,
@@ -181,10 +185,20 @@ class RuleDesk(Agent):
         if pos := self.broker.positions.get(fund):
             self.publish("order", Order(fund, Side.SELL, pos.qty, ts, reason))
 
-    def auction(self, session: Session, ts: datetime) -> None:
+    def park(self, growth: float, worth_it: bool) -> None:
+        """Bills held since yesterday's close pay `growth`. Then all cash left goes into bills, or none."""
+        worth = self.parked * (1 + growth)
+        cash = self.broker.cash + worth - self.parked
+        want = max(cash, 0.0) if worth_it else 0.0
+        cost = abs(want - worth) * self.cfg.bills_cost_bps / 10_000
+        self.interest += worth - self.parked - cost
+        self.broker.cash, self.parked = cash - cost, max(want - cost, 0.0)
+
+    def auction(self, session: Session, ts: datetime, growth: float, worth_it: bool) -> None:
         for fund in self.funds:
             price = session.close[fund]
             self.execution.on_bar(Bar(fund, ts, price, price, price, price, 0.0))
+        self.park(growth, worth_it)
         self.compliance.mark(self.broker.equity())
         self.compliance.close_day(session.day, self.broker.equity())
 
@@ -199,6 +213,7 @@ class ClosingFirm:
         self.desks = [RuleDesk(name, cfg, start / len(cfg.closing.rules)) for name in cfg.closing.rules]
         self.compliance = ComplianceOfficer(MessageBus(), cfg.gate, start)
         self.closes: dict[str, list[float]] = {fund: [] for fund in FUNDS}
+        self.bill_price, self.bill_days = 0.0, []            # last close, and what bills paid each day
         self.peak, self.halted = start, ""
 
     def equity(self) -> float:
@@ -213,6 +228,21 @@ class ClosingFirm:
         for fund, closes in self.closes.items():
             ratio = session.split.get(fund, 1.0)
             self.closes[fund] = [*(c / ratio for c in closes), session.close[fund]][-HISTORY:]
+        self.bill_days = [*self.bill_days, self.bill_growth(session)][-self.cfg.closing.bills_days:]
+        self.bill_price = session.close[BILLS]
+
+    def bill_growth(self, session: Session) -> float:
+        """What a dollar in bills has earned since the previous close."""
+        if not self.bill_price:
+            return 0.0
+        return ((session.close[BILLS] + session.dividend.get(BILLS, 0.0)) * session.split.get(BILLS, 1.0)
+                / self.bill_price - 1)
+
+    def bills_pay(self) -> bool:
+        """Do bills pay enough to cover the cost of moving money in and out? Judged by the last few months."""
+        cfg, days = self.cfg.closing, self.bill_days
+        return (cfg.bills and not self.halted and len(days) == cfg.bills_days
+                and 100 * 252 * fmean(days) >= cfg.bills_min_yield_pct)
 
     def _must_stop(self) -> str:
         kill = self.cfg.guard.kill_switch_file
@@ -231,6 +261,7 @@ class ClosingFirm:
             desk.corporate_actions(session)
             desk.see(session.late)
         self.halted = self.halted or self._must_stop()
+        growth, worth_it = self.bill_growth(session), self.bills_pay()
         for desk in self.desks:
             if self.halted:
                 for fund in desk.funds:
@@ -238,7 +269,7 @@ class ClosingFirm:
                     desk.held[fund] = 0.0
             else:
                 desk.decide(view, ts)
-            desk.auction(session, close_at)
+            desk.auction(session, close_at, growth, worth_it)
         self.learn(session)
 
         books, equity = self.compliance, self.equity()
