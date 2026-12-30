@@ -89,6 +89,25 @@ class InPlayConfig:
 
 
 @dataclass
+class ClosingConfig:
+    """Rules that trade only in the closing auction and hold for days (tradingfirm.closing).
+    The defaults are the published settings. Each rule gets an equal part of the money."""
+    rules: list[str] = field(default_factory=lambda: ["panic", "panic_rsi", "rsi25", "month_end_bonds"])
+    minutes_before_close: int = 15     # when the rules look at the day and send their orders
+    panic_position: float = 0.20       # panic: at most this high in the day's range (0 = low, 1 = high)
+    panic_rsi_buy: float = 10.0        # panic_rsi: 3-day RSI below this to buy ...
+    panic_rsi_keep: float = 40.0       # ... kept while it is at most this ...
+    panic_rsi_position: float = 0.50   # ... and only in the lower half of the day's range
+    trend_days: int = 200              # rsi25: only funds above this average ...
+    rsi25_buy: float = 25.0            # ... half a position when the 4-day RSI is below this ...
+    rsi25_add: float = 20.0            # ... the other half below this ...
+    rsi25_sell: float = 55.0           # ... all sold above this
+    bond_sessions: int = 3             # month_end_bonds: held for the month's last sessions
+    cash_buffer_pct: float = 1.0       # held back per buy in case the auction prints higher
+    max_drawdown_pct: float = 15.0     # sell everything and halt past this loss from the peak
+
+
+@dataclass
 class GuardConfig:
     """Last line of defence at the execution desk, independent of the risk manager."""
     kill_switch_file: str = "KILL_SWITCH"   # if this file exists: halt and flatten everything
@@ -118,6 +137,7 @@ class FirmConfig:
     guard: GuardConfig = field(default_factory=GuardConfig)
     swing: SwingConfig = field(default_factory=SwingConfig)
     inplay: InPlayConfig = field(default_factory=InPlayConfig)
+    closing: ClosingConfig = field(default_factory=ClosingConfig)
 
     @classmethod
     def for_profile(cls, name: str, strategy: str = "fast") -> "FirmConfig":
@@ -186,6 +206,12 @@ STRATEGIES: dict[str, dict] = {
             "guard": {"max_order_notional_pct": 55.0},
             "broker": {"slippage_bps": 0.5},       # 2-3 cents a share; the usual gap is 1 cent
         },
+    },
+    "closing": {
+        "description": ("Funds bought in the closing auction after a bad day or before month end, held one to "
+                        "five days (see ClosingConfig). Runs with python3 -m tradingfirm.paper_close."),
+        "settings": {"broker": {"slippage_bps": 1.0},              # the auction has one price; this is for bad luck
+                     "guard": {"max_order_notional_pct": 55.0}},   # month_end_bonds puts half of its part in each fund
     },
     "slow": {
         "description": ("One entry per stock per day at most, decided every 30 minutes, "

@@ -163,6 +163,28 @@ class AlpacaClient:
                 _time.sleep(min(2 ** attempt, 30))
         raise AlpacaError(f"gave up after {self.max_retries} retries (rate limit or server errors)")
 
+    def closing_prices(self, symbols: list[str], start: date, end: date) -> dict[tuple[date, str], float]:
+        """Official closing-auction prices, as traded that day (never adjusted). Use these for the close:
+        the daily bar is wrong on some days (SPY on 2020-03-12 shows 255.24, the auction was 248.11)."""
+        params = {"symbols": ",".join(symbols), "start": start.isoformat(), "end": end.isoformat(),
+                  "limit": 10_000, "feed": "sip"}
+        best: dict[tuple[date, str], tuple[float, float]] = {}
+        while True:
+            page = self.get("v2/stocks/auctions", params)
+            try:
+                for sym, days in (page.get("auctions") or {}).items():
+                    for day in days:
+                        for print_ in day.get("c") or []:          # several exchanges; the biggest is the official one
+                            size, price = float(print_["s"]), float(print_["p"])
+                            key = (date.fromisoformat(day["d"]), sym)
+                            if sym in symbols and price > 0 and size > best.get(key, (0.0, 0.0))[0]:
+                                best[key] = (size, price)
+            except (AttributeError, KeyError, TypeError, ValueError) as e:
+                raise AlpacaError("malformed closing auction from Alpaca") from e
+            if not page.get("next_page_token"):
+                return {key: price for key, (_, price) in best.items()}
+            params["page_token"] = page["next_page_token"]
+
     def iter_bars(self, symbols: list[str], start: date, end: date,
                   feed: str = "sip", adjustment: str = "all",
                   timeframe: str = "1Min", asof: date | None = None) -> Iterator[Bar]:

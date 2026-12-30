@@ -103,11 +103,11 @@ def advance(state: dict | None, sessions: list[Session], cfg: FirmConfig) -> tup
             "trades": [asdict(t) for t in books.trades]}, firm
 
 
-def verdict(daily: list[float]) -> str:
+def verdict(daily: list[float], enough: int = ENOUGH, about: str = "half a year") -> str:
     """Plain words for: is the average day more than luck explains?"""
     n = len(daily)
-    if n < ENOUGH:
-        return f"too early. Judge it after {ENOUGH} sessions (about half a year)."
+    if n < enough:
+        return f"too early. Judge it after {enough} sessions (about {about})."
     mean, doubt = fmean(daily), 2 * stdev(daily) / n ** 0.5
     said = f" The average day is {mean:+.3f}%, give or take {doubt:.3f}%."
     if mean > doubt:

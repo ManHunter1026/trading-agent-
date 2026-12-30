@@ -164,12 +164,42 @@ which 3 bp a fill is assumed. A pass needed a 95% range above zero and more per 
 
 2019-2026 was deliberately not run for the one-to-five-day rules, so it is still unseen.
 
+### Closing auction (`tradingfirm.closing`): on paper trial, not proven
+
+Buys large funds in the closing auction and holds them one to five days. Buys only, never borrows, so it is the
+same for both account profiles. Eight published rules were run once, unchanged, on the years after their authors'
+data. Pass marks were written down first. Four earned a paper trial; none met every mark for "proven".
+
+| Rule | Unseen years, after costs | Worst drop | |
+|---|---|---|---|
+| `panic`: close near the day's low ([Pagonidis 2013](https://www.naaim.org/wp-content/uploads/2014/04/00V_Alexander_Pagonidis_The-IBS-Effect-Mean-Reversion-in-Equity-ETFs-1.pdf)) | +5.8% a year | 10.7% | trial |
+| `panic_rsi`: steep three-day fall (same paper) | +4.2% | 17.6% | trial |
+| `rsi25`: dip in a rising fund ([Connors & Alvarez 2009](https://tradingmarkets.com/recent/does-mean-reversion-still-work-1593757)) | +4.2% | 13.3% | trial |
+| `month_end_bonds` ([Hartley & Schwarz 2019](https://rodneywhitecenter.wharton.upenn.edu/wp-content/uploads/2019/12/17-19.Schwarz.pdf)) | +2.4% | 5.7% | trial |
+| Turn of the month, stocks | +2.7% | 26.0% | failed: could be luck |
+| Opening range, QQQ | +5.7% | 34.8% | failed: could be luck |
+| Front-running rebalancers | -0.8% | 13.3% | failed |
+| Last half hour, SPY | -4.0% | 36.3% | failed |
+
+This code, a quarter of the money per rule, November 2016 to December 2026: +4.0% a year, worst drop 6.6%, about
+14% of the money in use on average. SPY held made far more (+310% in total against +49%) with a 33.7% drop. Expect less than the
+test: the four rules were picked on these same years.
+
+**Prediction models.** Next-day or same-day direction: ridge, LightGBM and Chronos-2 were all right less often than
+always saying "up" (5 of 5 failed). Size of tomorrow's move: a simple model of recent swings plus the VIX clearly beat
+the usual averages, but sizing this desk with it lowered the reward per risk, so it is not used. The research
+scripts are not in this repo.
+
+```bash
+python3 -m tradingfirm.paper_close --test-from 2016-11-01      # repeat the test (many price requests, takes minutes)
+```
+
 ### Forward paper test
 
 `python3 -m tradingfirm.paper_day --profile uk_us --dir paper_record/uk_us` advances a simulated $100,000
 account by every session completed since the last run, day trading with the index strategy. It places no
 broker orders. Finished days are never recalculated, a new record can't be backdated, and it refuses to
-continue if the strategy settings change. (`tradingfirm.paper` does the same for the swing strategy.)
+continue if the strategy settings change. (`tradingfirm.paper` does the same for the swing strategy, `tradingfirm.paper_close` for the closing desk.)
 
 `.github/workflows/paper.yml` runs it after each US session for both account profiles and saves the
 records on the `paper-record` branch; open `STATUS.md` there to see how each is doing. To turn it on:
