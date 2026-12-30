@@ -39,6 +39,7 @@ NY = ZoneInfo("America/New_York")
 REGULAR_OPEN, REGULAR_CLOSE, EARLY_CLOSE = time(9, 30), time(16, 0), time(13, 0)
 CSV_HEADER = ["symbol", "timestamp", "open", "high", "low", "close", "volume"]
 ALLOWED_HOSTS = {"data.alpaca.markets"}
+OFFICIAL = {"o": "OQ", "c": "6M"}      # letters on the prints that set the official opening and closing price
 MAX_RESPONSE_BYTES = 50 * 1024 * 1024
 
 
@@ -166,23 +167,62 @@ class AlpacaClient:
     def closing_prices(self, symbols: list[str], start: date, end: date) -> dict[tuple[date, str], float]:
         """Official closing-auction prices, as traded that day (never adjusted). Use these for the close:
         the daily bar is wrong on some days (SPY on 2020-03-12 shows 255.24, the auction was 248.11)."""
+        return self.auctions(symbols, start, end)["c"]
+
+    def auctions(self, symbols: list[str], start: date, end: date, codes: dict[str, str] | None = None,
+                 asof: date | None = None) -> dict[str, dict[tuple[date, str], float]]:
+        """Auction prices as traded that day: {"o": opening, "c": closing}, each {(day, symbol): price}.
+        `codes` keeps only prints marked with one of these letters, e.g. OFFICIAL. `asof`: the day the
+        symbols are from, so that a company is still found after it changes its ticker."""
+        return {kind: {key: price for key, (_, price) in found.items()}
+                for kind, found in self.auction_prints(symbols, start, end, codes, asof).items()}
+
+    def auction_prints(self, symbols: list[str], start: date, end: date, codes: dict[str, str] | None = None,
+                       asof: date | None = None) -> dict[str, dict[tuple[date, str], tuple[float, float]]]:
+        """The same as (shares, price)."""
         params = {"symbols": ",".join(symbols), "start": start.isoformat(), "end": end.isoformat(),
                   "limit": 10_000, "feed": "sip"}
-        best: dict[tuple[date, str], tuple[float, float]] = {}
+        if asof:
+            params["asof"] = asof.isoformat()
+        wanted = set(symbols)
+        best: dict[str, dict[tuple[date, str], tuple[float, float]]] = {"o": {}, "c": {}}
         while True:
             page = self.get("v2/stocks/auctions", params)
             try:
                 for sym, days in (page.get("auctions") or {}).items():
                     for day in days:
-                        for print_ in day.get("c") or []:          # several exchanges; the biggest is the official one
-                            size, price = float(print_["s"]), float(print_["p"])
-                            key = (date.fromisoformat(day["d"]), sym)
-                            if sym in symbols and price > 0 and size > best.get(key, (0.0, 0.0))[0]:
-                                best[key] = (size, price)
+                        for kind, found in best.items():
+                            for print_ in day.get(kind) or []:     # several exchanges; the biggest is the official one
+                                size, price = float(print_["s"]), float(print_["p"])
+                                key = (date.fromisoformat(day["d"]), sym)
+                                if (sym in wanted and price > 0 and size > found.get(key, (0.0, 0.0))[0]
+                                        and (codes is None or (print_.get("c") or "-") in codes[kind])):
+                                    found[key] = (size, price)
             except (AttributeError, KeyError, TypeError, ValueError) as e:
-                raise AlpacaError("malformed closing auction from Alpaca") from e
+                raise AlpacaError("malformed auction prices from Alpaca") from e
             if not page.get("next_page_token"):
-                return {key: price for key, (_, price) in best.items()}
+                return best
+            params["page_token"] = page["next_page_token"]
+
+    def window(self, symbols: list[str], day: date, start: time, end: time) -> dict[str, list[Bar]]:
+        """5-minute bars that begin between two New York times of one day, also before and after hours."""
+        utc = [datetime.combine(day, t, NY).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") for t in (start, end)]
+        params = {"symbols": ",".join(symbols), "timeframe": "5Min", "start": utc[0], "end": utc[1], "limit": 10_000,
+                  "adjustment": "raw", "feed": "sip", "sort": "asc"}
+        wanted, out = set(symbols), {}
+        while True:
+            page = self._get(params)
+            for sym, bars in (page.get("bars") or {}).items():
+                for raw in bars if sym in wanted else ():
+                    try:
+                        ts = datetime.fromisoformat(raw["t"].replace("Z", "+00:00")).astimezone(NY).replace(tzinfo=None)
+                        bar = Bar(sym, ts, *(float(raw[k]) for k in "ohlcv"))
+                    except (KeyError, TypeError, ValueError) as e:
+                        raise AlpacaError(f"malformed bar from Alpaca for {sym}") from e
+                    if bar_problem(bar) is None:
+                        out.setdefault(sym, []).append(bar)
+            if not page.get("next_page_token"):
+                return out
             params["page_token"] = page["next_page_token"]
 
     def iter_bars(self, symbols: list[str], start: date, end: date,

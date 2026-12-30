@@ -32,7 +32,7 @@ from .agents.compliance import ComplianceOfficer
 from .agents.execution import ExecutionTrader
 from .brokers import PaperBroker
 from .bus import MessageBus
-from .config import ClosingConfig, FirmConfig
+from .config import ClosingConfig, FirmConfig, GuardConfig
 from .data.alpaca import session_close
 from .data.holidays import sessions_left_in_month
 from .models import Bar, Order, Side
@@ -132,6 +132,30 @@ RULES: dict[str, tuple[Callable[[ClosingConfig, View, str, int], tuple[int, floa
 }
 
 
+# ---- shared with the bargain desk -----------------------------------------
+def corporate_actions(broker: PaperBroker, split: dict[str, float], dividend: dict[str, float]) -> None:
+    """Splits change the number of shares. Dividends arrive as cash and lower the price paid,
+    so that a trade's profit includes them."""
+    for symbol, pos in list(broker.positions.items()):
+        if ratio := split.get(symbol):
+            exact = pos.qty * ratio
+            pos.qty, pos.avg_price = math.floor(exact + 1e-9), pos.avg_price / ratio
+            broker.last_price[symbol] /= ratio
+            broker.cash += (exact - pos.qty) * broker.last_price[symbol]
+            if not pos.qty:
+                del broker.positions[symbol]
+        if paid := dividend.get(symbol):
+            broker.cash += pos.qty * paid
+            pos.avg_price -= paid
+
+
+def must_stop(guard: GuardConfig, equity: float, peak: float, max_drawdown_pct: float) -> str:
+    """Why the desk must sell everything and never trade again, or nothing."""
+    if guard.kill_switch_file and os.path.exists(guard.kill_switch_file):
+        return "manual_kill_switch"
+    return "drawdown_brake" if 1 - equity / peak >= max_drawdown_pct / 100 else ""
+
+
 # ---- the desks ------------------------------------------------------------
 class RuleDesk(Agent):
     """One rule, one part of the money, split evenly over the rule's funds."""
@@ -147,21 +171,6 @@ class RuleDesk(Agent):
         self.memory = dict.fromkeys(self.funds, 0)
         self.held = dict.fromkeys(self.funds, 0.0)          # 0 to 1 of each fund's share of the money
         self.parked = self.interest = 0.0                   # dollars of its cash now in bills, and earned there
-
-    def corporate_actions(self, session: Session) -> None:
-        """Splits change the number of shares. Dividends arrive as cash and lower the price paid,
-        so that a trade's profit includes them."""
-        for fund, pos in list(self.broker.positions.items()):
-            if ratio := session.split.get(fund):
-                exact = pos.qty * ratio
-                pos.qty, pos.avg_price = math.floor(exact + 1e-9), pos.avg_price / ratio
-                self.broker.last_price[fund] /= ratio
-                self.broker.cash += (exact - pos.qty) * self.broker.last_price[fund]
-                if not pos.qty:
-                    del self.broker.positions[fund]
-            if paid := session.dividend.get(fund):
-                self.broker.cash += pos.qty * paid
-                pos.avg_price -= paid
 
     def see(self, late: dict[str, Late]) -> None:
         self.broker.last_price.update({fund: late[fund].price for fund in self.funds})
@@ -244,13 +253,6 @@ class ClosingFirm:
         return (cfg.bills and not self.halted and len(days) == cfg.bills_days
                 and 100 * 252 * fmean(days) >= cfg.bills_min_yield_pct)
 
-    def _must_stop(self) -> str:
-        kill = self.cfg.guard.kill_switch_file
-        if kill and os.path.exists(kill):
-            return "manual_kill_switch"
-        lost = 1 - self.equity() / self.peak
-        return "drawdown_brake" if lost >= self.cfg.closing.max_drawdown_pct / 100 else ""
-
     def run_day(self, session: Session) -> None:
         close_at = datetime.combine(session.day, session_close(session.day))
         ts = close_at - timedelta(minutes=self.cfg.closing.minutes_before_close)
@@ -258,9 +260,9 @@ class ClosingFirm:
         view = View({f: [c / session.split.get(f, 1.0) for c in closes] for f, closes in self.closes.items()},
                     session.late, sessions_left_in_month(session.day))
         for desk in self.desks:
-            desk.corporate_actions(session)
+            corporate_actions(desk.broker, session.split, session.dividend)
             desk.see(session.late)
-        self.halted = self.halted or self._must_stop()
+        self.halted = self.halted or must_stop(self.cfg.guard, self.equity(), self.peak, self.cfg.closing.max_drawdown_pct)
         growth, worth_it = self.bill_growth(session), self.bills_pay()
         for desk in self.desks:
             if self.halted:

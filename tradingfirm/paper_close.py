@@ -50,6 +50,18 @@ def day_so_far(bars: list[Bar], day: date, minutes_before: int) -> tuple[Late, f
     return Late(max(b.high for b in seen), min(b.low for b in seen), seen[-1].close), bars[-1].close
 
 
+def split_and_dividend(daily: dict[str, dict[tuple[date, str], float]], old: tuple[date, str], new: tuple[date, str]
+                       ) -> tuple[float, float]:
+    """What happened to a share between two closes: new shares per old one, and dollars paid on each new one.
+    `daily`: the closes as traded ("raw"), adjusted for splits ("split"), and for dividends too ("all")."""
+    raw, split, every = daily["raw"], daily["split"], daily["all"]
+    ratio = (split[new] / raw[new]) / (split[old] / raw[old])
+    if abs(ratio - 1) <= 0.01:
+        ratio = 1.0
+    paid = raw[old] / ratio * (1 - (every[old] / split[old]) / (every[new] / split[new]))
+    return ratio, paid if paid >= MIN_DIVIDEND else 0.0
+
+
 def fetch(client: AlpacaClient, start: date, end: date, trade_from: date, minutes_before: int = 15) -> list[Session]:
     """Every session from `start`. From `trade_from` on they include the day so far."""
     daily = {how: {(b.ts.date(), b.symbol): b.close for b in client.iter_bars(
@@ -74,12 +86,10 @@ def fetch(client: AlpacaClient, start: date, end: date, trade_from: date, minute
                     raise DataQualityError(f"the closing price of {fund} on {day} looks wrong: {close[fund]}, "
                                            f"but the last trade was at {last}")
             if before:
-                ratio = (daily["split"][key] / daily["raw"][key]) / (daily["split"][old] / daily["raw"][old])
-                if abs(ratio - 1) > 0.01:
+                ratio, paid = split_and_dividend(daily, old, key)
+                if ratio != 1:
                     split[fund] = ratio
-                paid = daily["raw"][old] / split.get(fund, 1.0) * (1 - (daily["all"][old] / daily["split"][old])
-                                                                   / (daily["all"][key] / daily["split"][key]))
-                if paid >= MIN_DIVIDEND:
+                if paid:
                     dividend[fund] = paid
         if before:
             growth = (close[BILLS] + dividend.get(BILLS, 0.0)) * split.get(BILLS, 1.0) / sessions[-1].close[BILLS] - 1
@@ -170,9 +180,9 @@ NAMES = {"panic": "Panic: buy a close near the day's low", "panic_rsi": "Panic a
          "rsi25": "Dip in a rising fund", "month_end_bonds": "Bonds at month end"}
 
 
-def expected(rule: str, sessions: int) -> tuple[float, float]:
+def expected(tested: tuple[float, float], sessions: int) -> tuple[float, float]:
     """Total return in % that nine out of ten such periods would fall between, going by the test years."""
-    mean, swing = TESTED[rule]
+    mean, swing = tested
     years = sessions / 252
     return mean * years - 1.645 * swing * years ** 0.5, mean * years + 1.645 * swing * years ** 0.5
 
@@ -184,7 +194,7 @@ def dollars(amount: float) -> str:
 def status_markdown(state: dict, firm: ClosingFirm) -> str:
     m, start, n = firm.compliance.metrics(), firm.cfg.broker.starting_cash, len(state["daily_equity"])
     equity = [start] + [e for _, e in state["daily_equity"]]
-    low, high = expected("all", n)
+    low, high = expected(TESTED["all"], n)
     lines = [
         "# Paper trading record: closing desk (holds 1 to 5 days)", "",
         f"Simulated money. Rules frozen since {state['started']}. Updated through {state['last_session']}, session {n}. "
@@ -205,7 +215,7 @@ def status_markdown(state: dict, firm: ClosingFirm) -> str:
            "**It is below that range: something may be wrong.**" if m["return_pct"] < low else "It is above that range."), "",
         "| Rule | Return | Usual range by now | Trades | Won | Holds now |", "|---|---|---|---|---|---|"]
     for d in firm.desks:
-        r, (low, high) = d.compliance.metrics(), expected(d.name, n)
+        r, (low, high) = d.compliance.metrics(), expected(TESTED[d.name], n)
         lines.append(f"| {NAMES[d.name]} | {r['return_pct']:+.2f}% | {low:+.1f}% to {high:+.1f}% | {r['trades']} | "
                      f"{f'''{100 * r['win_rate']:.0f}%''' if r['trades'] else '-'} | {', '.join(d.broker.positions) or 'nothing'} |")
     lines += ["", *gate_table(firm.compliance.gate()), "",

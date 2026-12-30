@@ -99,7 +99,11 @@ class PaperBroker:
     @staticmethod
     def _entry_price(order: Order, bar: Bar) -> float | None:
         """Market orders fill at the open. A triggered order waits for its price, and fills
-        at the open instead if the stock has already jumped past it."""
+        at the open instead if the stock has already jumped past it. A limit order takes the
+        price of the auction, or nothing."""
+        if order.limit is not None:
+            good = bar.open <= order.limit if order.side == Side.BUY else bar.open >= order.limit
+            return bar.open if good else None
         t = order.trigger
         if t is None:
             return bar.open
