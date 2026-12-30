@@ -1,0 +1,44 @@
+{
+ "started": "2026-12-29",
+ "fingerprint": "db7075ea8a5e4b04735ed8d41dc1c8a48b0b2349b5ca9c41839206c7d528baf2",
+ "version": 1,
+ "last_session": "2026-12-29",
+ "cash": 98285.468571,
+ "positions": [
+  {
+   "symbol": "FLEX",
+   "qty": 11,
+   "avg_price": 87.398739,
+   "entry_ts": "2026-12-29 16:00:00",
+   "stop": null,
+   "target": null,
+   "entry_fees": 0.055
+  },
+  {
+   "symbol": "MRNA",
+   "qty": 3,
+   "avg_price": 251.0251,
+   "entry_ts": "2026-12-29 16:00:00",
+   "stop": null,
+   "target": null,
+   "entry_fees": 0.015
+  }
+ ],
+ "last_price": {
+  "FLEX": 87.39,
+  "MRNA": 251.0
+ },
+ "silent": {},
+ "peak": 100000.0,
+ "halted": "",
+ "daily_equity": [
+  [
+   "2026-12-29",
+   99999.758571
+  ]
+ ],
+ "benchmark_equity": [
+  100000.0
+ ],
+ "trades": []
+}

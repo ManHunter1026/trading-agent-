@@ -2,15 +2,20 @@
  "version": 1,
  "started": "2026-12-28",
  "fingerprint": "5730ab56520ecedeca4fc100ff57ed11cb98eb3ff418bf8bbf05f315511e9baf",
- "last_session": "2026-12-28",
+ "last_session": "2026-12-29",
  "daily_equity": [
   [
    "2026-12-28",
    100000.0
+  ],
+  [
+   "2026-12-29",
+   100000.0
   ]
  ],
  "benchmark_equity": [
-  99802.73202632042
+  99802.73202632042,
+  99478.4559052033
  ],
  "curve": [
   100000.0,
