@@ -1,6 +1,6 @@
-# Forward paper test of the day-trading desk (simulated money): processes each finished US
-# session and saves one record per account profile on the paper-record branch. Needs two repository secrets:
-# APCA_API_KEY_ID and APCA_API_SECRET_KEY. Only ever use paper-account keys here.
+# Forward paper test (simulated money): processes each finished US session and saves the records on the
+# paper-record branch: the index desk once per account profile, and the closing, bargain and day-model desks.
+# Needs two repository secrets: APCA_API_KEY_ID and APCA_API_SECRET_KEY. Only ever use paper-account keys here.
 name: Paper trading
 on:
   schedule:
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,13 +40,35 @@ jobs:
           for profile in uk_us india_lrs; do
             python3 -m tradingfirm.paper_day --profile "$profile" --dir "paper_record/$profile"
           done
+      - name: Process new sessions, closing desk
+        if: ${{ !cancelled() }}      # one desk's trouble must not hold up the other's record
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+        run: python3 -m tradingfirm.paper_close --dir paper_record/closing
+      - name: Process new sessions, bargain desk
+        if: ${{ !cancelled() }}
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+        run: python3 -m tradingfirm.paper_bargains --dir paper_record/bargains
+      - name: Process new sessions, day-model desk
+        if: ${{ !cancelled() }}
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+        run: python3 -m tradingfirm.paper_daymodel --dir paper_record/daymodel
+      - name: One page for the whole team
+        if: ${{ !cancelled() }}      # without the desk that sells short: an Indian account may not
+        run: python3 -m tradingfirm.paper_team paper_record india_lrs closing bargains daymodel
       - name: Save the record
+        if: ${{ !cancelled() }}
         working-directory: paper_record
         run: |
           git add -A
           if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Paper record $(tail -n 1 uk_us/daily.csv | cut -d, -f1)"
+          git commit -q -m "Paper record $(tail -qn 1 */daily.csv | cut -d, -f1 | sort | tail -n 1)"
           git push origin paper-record
-          cat */STATUS.md >> "$GITHUB_STEP_SUMMARY"
+          cat README.md */STATUS.md >> "$GITHUB_STEP_SUMMARY"

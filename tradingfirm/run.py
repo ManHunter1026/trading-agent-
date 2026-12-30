@@ -127,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--track-record", help="summary.json of a paper run to check for --live")
     args = p.parse_args(argv)
     swing, inplay = args.strategy == "swing", args.strategy == "inplay"
+    if own := {"closing": "paper_close", "bargains": "paper_bargains", "daymodel": "paper_daymodel"}.get(args.strategy):
+        p.error(f"the {args.strategy} desk has its own program: python3 -m tradingfirm.{own}")
     if inplay and (args.csv or args.symbols):
         p.error("--strategy inplay picks its own stocks from --data-dir")
     if swing and not args.csv:

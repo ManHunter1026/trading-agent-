@@ -80,6 +80,7 @@ class Order:
     id: int = 0
     trigger: float | None = None   # wait until the price breaks this level (a "stop entry")
     stop_distance: float | None = None   # with a trigger: set the stop this far from the real fill
+    limit: float | None = None     # an auction order: take the auction's price only if it is this good
 
 
 @dataclass(frozen=True)

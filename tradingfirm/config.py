@@ -89,6 +89,64 @@ class InPlayConfig:
 
 
 @dataclass
+class ClosingConfig:
+    """Rules that trade only in the closing auction and hold for days (tradingfirm.closing).
+    The defaults are the published settings. Each rule gets an equal part of the money."""
+    rules: list[str] = field(default_factory=lambda: ["panic", "panic_rsi", "rsi25", "month_end_bonds"])
+    minutes_before_close: int = 15     # when the rules look at the day and send their orders
+    panic_position: float = 0.20       # panic: at most this high in the day's range (0 = low, 1 = high)
+    panic_rsi_buy: float = 10.0        # panic_rsi: 3-day RSI below this to buy ...
+    panic_rsi_keep: float = 40.0       # ... kept while it is at most this ...
+    panic_rsi_position: float = 0.50   # ... and only in the lower half of the day's range
+    trend_days: int = 200              # rsi25: only funds above this average ...
+    rsi25_buy: float = 25.0            # ... half a position when the 4-day RSI is below this ...
+    rsi25_add: float = 20.0            # ... the other half below this ...
+    rsi25_sell: float = 55.0           # ... all sold above this
+    bond_sessions: int = 3             # month_end_bonds: held for the month's last sessions
+    cash_buffer_pct: float = 1.0       # held back per buy in case the auction prints higher
+    max_drawdown_pct: float = 15.0     # sell everything and halt past this loss from the peak
+    bills: bool = True                 # money no rule wants waits in Treasury bills ...
+    bills_min_yield_pct: float = 1.0   # ... while they have paid at least this much a year ...
+    bills_days: int = 63               # ... over this many sessions ...
+    bills_cost_bps: float = 1.0        # ... at this cost per dollar moved in or out (half the gap is 0.5)
+
+
+@dataclass
+class BargainConfig:
+    """Wild stocks bought in the closing auction when it pushes them down, sold the next morning
+    (tradingfirm.bargains)."""
+    most_traded: int = 500             # the companies with the most dollars traded ...
+    wildest: int = 100                 # ... and among them the most volatile: one order each
+    lookback: int = 21                 # sessions behind both rankings ...
+    min_sessions: int = 18             # ... on this many of which it must have traded
+    min_price: float = 5.0
+    discount: float = 0.10             # buy only this part of a usual day's move below the last price
+    minutes_before_close: int = 12     # brokers take orders for the closing auction until 10 minutes before
+    cash_buffer_pct: float = 0.5       # held back for costs in case every order fills
+    max_drawdown_pct: float = 15.0     # stop for good past this loss from the peak
+    gone_after: int = 10               # sessions without a price before a stock counts as worthless
+
+
+@dataclass
+class DayModelConfig:
+    """Large stocks that a trained model rates best before the open, bought in the opening auction and sold in
+    the closing auction of the same day (tradingfirm.daymodel)."""
+    model: str = "daymodel_2016_2026.json.gz"      # the trained model, next to the code
+    most_traded: int = 1000            # the companies with the most dollars traded are compared with each other ...
+    tradable: int = 500                # ... and it may buy the first of them ...
+    best_share: float = 0.10           # ... in equal parts, if they are in the best tenth of its forecasts
+    lookback: int = 21                 # sessions behind the ranking by dollars traded ...
+    min_sessions: int = 18             # ... on this many of which it must have traded
+    min_price: float = 5.0
+    min_premarket_volume: int = 100    # shares traded from 9:00 to 9:25: without a fresh price, no forecast
+    minutes_before_open: int = 5       # brokers take orders for the opening auction until 9:28
+    size: float = 0.5                  # share of the money used: at full size its worst drop was 27%
+    cash_buffer_pct: float = 2.0       # never spent, in case the stocks open higher than their last price
+    max_drawdown_pct: float = 20.0     # stop for good past this loss from the peak
+    gone_after: int = 10               # sessions without a price before a stock counts as worthless
+
+
+@dataclass
 class GuardConfig:
     """Last line of defence at the execution desk, independent of the risk manager."""
     kill_switch_file: str = "KILL_SWITCH"   # if this file exists: halt and flatten everything
@@ -118,6 +176,9 @@ class FirmConfig:
     guard: GuardConfig = field(default_factory=GuardConfig)
     swing: SwingConfig = field(default_factory=SwingConfig)
     inplay: InPlayConfig = field(default_factory=InPlayConfig)
+    closing: ClosingConfig = field(default_factory=ClosingConfig)
+    bargains: BargainConfig = field(default_factory=BargainConfig)
+    daymodel: DayModelConfig = field(default_factory=DayModelConfig)
 
     @classmethod
     def for_profile(cls, name: str, strategy: str = "fast") -> "FirmConfig":
@@ -186,6 +247,24 @@ STRATEGIES: dict[str, dict] = {
             "guard": {"max_order_notional_pct": 55.0},
             "broker": {"slippage_bps": 0.5},       # 2-3 cents a share; the usual gap is 1 cent
         },
+    },
+    "closing": {
+        "description": ("Funds bought in the closing auction after a bad day or before month end, held one to "
+                        "five days (see ClosingConfig). Runs with python3 -m tradingfirm.paper_close."),
+        "settings": {"broker": {"slippage_bps": 1.0},              # the auction has one price; this is for bad luck
+                     "guard": {"max_order_notional_pct": 55.0}},   # month_end_bonds puts half of its part in each fund
+    },
+    "bargains": {
+        "description": ("Volatile stocks bought in the closing auction when it pushes them down, sold in the next "
+                        "opening auction (see BargainConfig). Runs with python3 -m tradingfirm.paper_bargains."),
+        "settings": {"broker": {"slippage_bps": 1.0},
+                     "guard": {"max_order_notional_pct": 1.5, "max_orders_per_minute": 100}},   # 100 orders of 1%
+    },
+    "daymodel": {
+        "description": ("Large stocks a trained model rates best before the open, bought in the opening auction and "
+                        "sold in the closing auction (see DayModelConfig). Runs with python3 -m tradingfirm.paper_daymodel."),
+        "settings": {"broker": {"slippage_bps": 1.0},
+                     "guard": {"max_order_notional_pct": 11.0, "max_orders_per_minute": 100}},  # at least 5 stocks a day
     },
     "slow": {
         "description": ("One entry per stock per day at most, decided every 30 minutes, "

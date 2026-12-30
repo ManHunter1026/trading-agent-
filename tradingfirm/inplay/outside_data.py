@@ -29,6 +29,7 @@ from ..data.alpaca import RateLimit, _default_opener
 from .market_data import Store
 
 VIX_URL = "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+VIX_3_MONTHS_URL = VIX_URL.replace("VIX_", "VIX3M_")
 SHORT_URL = "https://cdn.finra.org/equity/regsho/daily/CNMSshvol{day}.txt"
 FUNDS_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -109,6 +110,13 @@ def parse_funds(text: str) -> list[str]:
     rows = csv.DictReader(io.StringIO(text), delimiter="|")
     return sorted({r["Symbol"] for r in rows if r.get("ETF") == "Y" or r.get("Test Issue") == "Y"
                    or re.search(r"\bETNs?\b|Exchange[- ]Traded Note", r.get("Security Name") or "")})
+
+
+def parse_companies(text: str) -> list[str]:
+    """Every listed company: ordinary tickers in the directory that are not funds."""
+    funds = set(parse_funds(text))
+    rows = csv.DictReader(io.StringIO(text), delimiter="|")
+    return sorted({r["Symbol"] for r in rows if re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", r["Symbol"] or "")} - funds)
 
 
 _FILING = re.compile(r"^8-K(?:/A)?\s+.*?\s(\d{1,10})\s+(\d{4}-?\d{2}-?\d{2})\s+edgar/data/\d+/([\d-]{20})\.txt", re.M)

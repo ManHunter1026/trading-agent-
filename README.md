@@ -5,6 +5,20 @@ one job. Desks talk only through a message bus, and every decision is journaled.
 **It paper trades only.** A compliance desk keeps live trading locked until the
 paper track record passes a strict gate, and even then a human has to sign off.
 
+## Where it stands (December 2026)
+
+These four desks are built for the daily [paper test](#forward-paper-test), each with its own simulated $100,000:
+
+| Desk | What it does | Sells |
+|---|---|---|
+| [Index](#index---strategy-index) | Follows strong moves in SPY and QQQ during the day | by the close |
+| [Closing auction](#closing-auction-tradingfirmclosing-on-paper-trial-not-proven) | Buys large funds after a bad day, or bonds at month end | after 1 to 5 days |
+| [Bargains](#bargains-in-the-closing-auction-tradingfirmbargains-on-paper-trial) | Buys wild stocks that the closing auction pushes down | the next morning |
+| [Day model](#day-model-tradingfirmdaymodel-machine-learning-on-paper-trial) | Buys the stocks a trained model rates best before the open | by the close |
+
+On the years 2021 to 2026, an equal part of the money in each made +5.9% a year after costs, with a worst drop of 4.5%
+([details](#all-desks-together)). None is proven to keep working. Every other strategy here failed its test and is kept for reference.
+
 ## The desks
 
 | Desk | Agent | Job |
@@ -134,20 +148,158 @@ python3 -m tradingfirm.run --strategy index --csv data/index.csv --trade-from 20
 
 Over all 11 years that is about 6% a year with shorts and 2.5% without, and 4 of the 11 years with shorts
 were flat or slightly negative. The rule's authors already had the years up to early 2024, so 2024-2026 is
-the fairest test: still positive, but much weaker, and chance alone can't be ruled out.
+the fairest test: still positive, but much weaker, and chance alone can't be ruled out. Others found the same: the published
+rule lost 8.1% from September 2025 to August 2026 ([TestedAlpha](https://testedalpha.com/en/research/ssrn-4824172-spy-noise-area-intraday-momentum),
+[Delgado](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7323419)). In those months this code lost 2.6% (`uk_us`) and 3.4% (`india_lrs`).
 
 The same rule was also tried on the 14 next most traded funds (IWM, HYG, EEM, GLD, TLT, LQD, EFA, XLF, GDX,
 XLK, DIA, XLE, XLV, FXI) over 2016-2023. None passed: they cost more to trade than the rule earns there.
+
+### Indian markets: tested, not used
+
+Both tests use index prices as a stand-in for the funds (BANKBEES, NIFTYBEES), Indian charges at 5 lakh rupees a trade, and an
+**assumed** slippage. Rules were written down before any result, with nothing tuned for India. The research scripts are not in this repo.
+
+**Same day (the `index` rule on BANK NIFTY, 2015 to April 2026):** a loss. Round trip about 6.5 bp, of which 1 bp a fill is assumed.
+
+| After charges | 2015-2020 | 2021-2026 | Worst drop 2021-2026 |
+|---|---|---|---|
+| Buys and shorts | -23.4% | -36.6% | 45.6% |
+| Buys only | -2.9% | -13.7% | 22.7% |
+
+**One to five days (NIFTY 50 and BANK NIFTY, buys only, 2010-10-18 to 2018):** none of five rules passed. Round trip about 8.7 bp, of
+which 3 bp a fill is assumed. A pass needed a 95% range above zero and more per day held than owning the index (4.2 bp).
+
+| Rule | Trades | Net per trade, bp (95% range) |
+|---|---|---|
+| Buy a pullback | 145 | +10.0 (-30 to +54) |
+| Buy after three falls | 250 | -1.5 (-30 to +25) |
+| Buy a 20-day high | 263 | +15.7 (-21 to +52) |
+| Hold overnight only | 4033 | +2.3 (-0.0 to +4.7) |
+| Turn of the month | 198 | +22.6 (-27 to +72) |
+
+2019-2026 was deliberately not run for the one-to-five-day rules, so it is still unseen.
+
+### Closing auction (`tradingfirm.closing`): on paper trial, not proven
+
+Buys large funds in the closing auction and holds them one to five days. Buys only, never borrows, so it is the
+same for both account profiles. Eight published rules were run once, unchanged, on the years after their authors'
+data. Pass marks were written down first. Four earned a paper trial; none met every mark for "proven".
+
+| Rule | Unseen years, after costs | Worst drop | |
+|---|---|---|---|
+| `panic`: close near the day's low ([Pagonidis 2013](https://www.naaim.org/wp-content/uploads/2014/04/00V_Alexander_Pagonidis_The-IBS-Effect-Mean-Reversion-in-Equity-ETFs-1.pdf)) | +5.8% a year | 10.7% | trial |
+| `panic_rsi`: steep three-day fall (same paper) | +4.2% | 17.6% | trial |
+| `rsi25`: dip in a rising fund ([Connors & Alvarez 2009](https://tradingmarkets.com/recent/does-mean-reversion-still-work-1593757)) | +4.2% | 13.3% | trial |
+| `month_end_bonds` ([Hartley & Schwarz 2019](https://rodneywhitecenter.wharton.upenn.edu/wp-content/uploads/2019/12/17-19.Schwarz.pdf)) | +2.4% | 5.7% | trial |
+| Turn of the month, stocks | +2.7% | 26.0% | failed: could be luck |
+| Opening range, QQQ | +5.7% | 34.8% | failed: could be luck |
+| Front-running rebalancers | -0.8% | 13.3% | failed |
+| Last half hour, SPY | -4.0% | 36.3% | failed |
+
+This code, a quarter of the money per rule, November 2016 to December 2026: +5.7% a year, worst drop 6.5%. The rules
+use only 14% of the money on average; the rest waits in a Treasury-bill fund (`BIL`) while bills pay at least 1% a
+year. That interest is 1.6 of the 5.7 points. SPY held made far more (+310% in total against +76%) with a 33.7% drop.
+Expect less than the test: the four rules were picked on these same years.
+
+**Prediction models.** Next-day or same-day direction: ridge, LightGBM and Chronos-2 were all right less often than
+always saying "up" (5 of 5 failed). Size of tomorrow's move: a simple model of recent swings plus the VIX clearly beat
+the usual averages, but sizing this desk with it lowered the reward per risk, so it is not used. The research
+scripts are not in this repo.
+
+```bash
+python3 -m tradingfirm.paper_close --test-from 2016-11-01      # repeat the test (many price requests, takes minutes)
+```
+
+### Bargains in the closing auction (`tradingfirm.bargains`): on paper trial
+
+Funds that must trade at the closing price push it around, and most of that comes back overnight
+([Bogousslavsky & Muravyev](https://aeaweb.org/conference/2021/preliminary/paper/H9T4hef7)). At 15:48 the desk sends one
+order for each of the 100 most volatile large US stocks: buy in the closing auction, but only a tenth of a usual day's move
+below the price now. About 13 fill. All are sold in the next opening auction. An auction has one price for everybody, so there
+is no bid/ask gap to pay. Buys only, with settled money only.
+
+| After costs | A year | Worst drop | |
+|---|---|---|---|
+| Research, 2021-2026, never seen before | +8.9% | 8.1% | t 3.5; missed one mark when the orders went out 5 minutes earlier, so: trial |
+| This code, 2021-2026: orders at 15:48, whole shares, half a cent a share, settled money only | +5.0% | 6.6% | t 2.6 |
+| This code, February 2016 to December 2026 | +5.0% | 6.6% | +70% in total, SPY held +360% |
+
+A few wild nights bring most of the profit: 1% of the days bring 72% of it. 2022 lost 3%.
+
+### Day model (`tradingfirm.daymodel`): machine learning, on paper trial
+
+2,400 small decision trees (LightGBM), taught on every session since 2016, compare large US stocks each morning by 33 facts
+known at 9:25: returns by night and by day, swings, volume, yesterday's auctions, this morning's gap, the VIX. The best tenth,
+about 28 stocks, is bought in the opening auction and sold in the closing auction of the same day.
+
+| After costs, each year forecast by a model that had seen only earlier years | A year | Worst drop | |
+|---|---|---|---|
+| Research, 2021-2026, all the money | +20.8% | 26.9% | t 2.2: trial, not proven |
+| This code, 2021-2026, half the money | +8.0% | 14.7% | t 1.8: luck can't be ruled out |
+
+It picks better stocks than the average of its list (t 3.9) but can't foresee a bad day for the whole market, so it uses half
+its money. It lives on small gains, 0.1% a trade: **with 0.1% of extra costs a trade nothing is left.** Teach it again each January.
+
+**What both desks need to be used live**
+
+- A broker without a minimum fee per order. One dollar an order would cost more than they earn: about 6.5% a year of a $100,000
+  account for the bargain desk, 14% for the day model.
+- Live prices at 9:25 and 15:48. Alpaca's free plan is 15 minutes late, which is fine for this paper test.
+- Enough money. They split it over many stocks and buy whole shares only:
+
+| 2021-2026, a year after costs, by account size | $10,000 | $25,000 | $50,000 | $100,000 |
+|---|---|---|---|---|
+| Bargains | +2.6% | +3.9% | +4.4% | +5.0% |
+| Day model, half the money | +4.9% | +6.4% | +7.4% | +8.0% |
+
+### What else was tested in December 2026, and failed
+
+About 130 variants in all. Rules and pass marks were written down first, 2016-2020 was used for learning, and only five
+finalists were run on 2021-2026, once each.
+
+| Idea | Result after costs, 2016-2020 unless marked |
+|---|---|
+| Buy stocks that gap down at the open | -12% a year; -2% without those with news signs |
+| Buy the day's losers before the close | about 0, worse than the average stock |
+| Own the stocks that usually rise overnight | +15% a year, no better than owning the whole list overnight |
+| Buy after a stock's own panic, hold five days | +23% a year, but not clearly better than its list: near miss |
+| Buy the day's losers for the last half hour | +2% a year before paying the bid/ask gap |
+| Follow big-volume news days | +6% a year, no better than its list |
+| Machine learning for the night, or for five days | near miss, and failed |
+| Bargains in the closing auction, all 1,000 most traded stocks | +4.3% a year on unseen years: works, but needs 1,000 orders a day |
+| Bargains in the closing auction, 45 large funds | +3.4% a year on unseen years, not enough beyond SPY: failed |
+| Bargains in the opening auction | -3 to -4% a year |
+| The volatility premium (SVXY by the VIX curve) | +0.2% a year beyond SPY on unseen years: failed |
+
+Not tested: news read by an AI. Such a model already knows how past years ended, so an old test proves nothing.
+
+### All desks together
+
+2021 to 2026, an equal part of one account for each desk, after costs, buys only:
+
+| | A year | Worst drop | Months won |
+|---|---|---|---|
+| Closing, idle money in bills | +7.5% | 3.3% | 76% |
+| Bargains | +5.1% | 6.6% | 65% |
+| Day model, half its money | +8.0% | 14.7% | 58% |
+| Index | +3.2% | 4.4% | 58% |
+| **Together** | **+5.9%** | **4.5%** | **71%** |
+| SPY, simply held | +14.2% | 24.5% | 64% |
+
+The desks rarely fail on the same days, so together they are much calmer than any one of them. Expect less than these numbers:
+the rules were picked because they did well. The index desk has made nothing since the start of 2025 (buys only, -2%).
 
 ### Forward paper test
 
 `python3 -m tradingfirm.paper_day --profile uk_us --dir paper_record/uk_us` advances a simulated $100,000
 account by every session completed since the last run, day trading with the index strategy. It places no
 broker orders. Finished days are never recalculated, a new record can't be backdated, and it refuses to
-continue if the strategy settings change. (`tradingfirm.paper` does the same for the swing strategy.)
+continue if the strategy settings change. The other desks do the same: `tradingfirm.paper_close`, `tradingfirm.paper_bargains`,
+`tradingfirm.paper_daymodel`, and `tradingfirm.paper` for the swing strategy.
 
-`.github/workflows/paper.yml` runs it after each US session for both account profiles and saves the
-records on the `paper-record` branch; open `STATUS.md` there to see how each is doing. To turn it on:
+`.github/workflows/paper.yml` runs all but the swing strategy after each US session and saves the records on the `paper-record`
+branch. Its front page shows every desk and the team; each folder has a `STATUS.md` with the details. To turn it on:
 
 1. Add the repository secrets `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (paper-account keys) under
    Settings > Secrets and variables > Actions.
@@ -195,9 +347,9 @@ In every new clone, enable the secret-blocking pre-commit hook: `git config core
 
 ## Roadmap
 1. ~~Historical data from Alpaca~~ (done: `tradingfirm.download`). Next: a broker paper-trading API feed (e.g. Alpaca or IBKR paper).
-2. Walk-forward / out-of-sample evaluation, so the gate is judged on unseen data.
+2. ~~Out-of-sample evaluation~~ (done: every desk is judged on years it had not seen). Next: the paper record, day by day.
 3. Per-analyst scorecards, with the PM re-weighting analysts by their realised track record.
-4. A news/sentiment analyst desk (LLM-driven).
+4. A news desk in which an AI reads the headlines. It can only be judged forward, on paper: such a model already knows the past.
 5. A live broker adapter behind the existing gate.
 
 ## Alpaca setup

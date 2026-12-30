@@ -28,7 +28,7 @@ Never give the bot a key that can withdraw or transfer money.
 - Keys are sent **only** to `https://data.alpaca.markets`. Any other address, or plain `http://`, is refused before a request is made.
 - **Redirects are refused.** Python would otherwise forward the key headers to wherever a redirect points.
 - Responses are size-capped (50 MB), must be valid JSON of the expected shape, and may only contain symbols that were requested.
-- The stocks-in-play team also reads public files from Cboe, FINRA, the SEC and Nasdaq (`inplay/outside_data.py`). These requests carry **no keys and nothing about you**, use `https` only, refuse redirects, and are size-capped. A file that does not look right is rejected. Tests: `tests/test_inplay.py`.
+- The stocks-in-play team, the bargain desk and the day model also read public files from Cboe, FINRA, the SEC and Nasdaq (`inplay/outside_data.py`). These requests carry **no keys and nothing about you**, use `https` only, refuse redirects, and are size-capped. A file that does not look right is rejected. Tests: `tests/test_inplay.py`.
 - Every request has a 60-second timeout. Rate limits (HTTP 429) back off and retry; other errors stop.
 - **No third-party runtime dependencies.** The bot uses only Python's standard library, so there is no supply chain of packages to compromise. `pytest` is only used for testing.
 
@@ -41,6 +41,8 @@ Never give the bot a key that can withdraw or transfer money.
 - **Bad or duplicate rows are skipped and counted.** If more than 1% of a file is bad, the bot refuses to trade on it.
 - **Downloads are fingerprinted.** Each download writes `<file>.manifest.json` with a SHA-256 hash. A replay refuses a file that no longer matches its manifest (edited, corrupted or swapped).
 - **Every run records the hash of the data it used** in `summary.json`, so any result can be traced to the exact data behind it.
+- **The trained day model is plain numbers, not code** (`daymodel_2016_2026.json.gz`): loading it can't run anything. It must repeat known answers before it is used, and a paper record refuses to continue with a different model file. Tests: `tests/test_daymodel.py`.
+- **An auction price far from the trades around it stops the paper run** instead of entering the record. So do a missing index level, a half-delivered day, or too few prices.
 - **The stocks-in-play team trades only on complete information.** If a required fact is missing, that stock is skipped. If a whole trading day is missing from a test, the run is refused.
 
 ## 4. Trading safety
