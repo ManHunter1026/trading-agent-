@@ -1,6 +1,5 @@
 # Forward paper test (simulated money): processes each finished US session and saves the records on the
-# paper-record branch: the index desk once per account profile, and the closing, bargain, day-model and
-# small-account desks.
+# paper-record branch: the index desk once per account profile, and the closing, bargain and day-model desks.
 # Needs two repository secrets: APCA_API_KEY_ID and APCA_API_SECRET_KEY. Only ever use paper-account keys here.
 name: Paper trading
 on:
@@ -59,12 +58,6 @@ jobs:
           APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
         run: python3 -m tradingfirm.paper_daymodel --dir paper_record/daymodel
-      - name: Process new sessions, small-account desk
-        if: ${{ !cancelled() }}
-        env:
-          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
-          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
-        run: python3 -m tradingfirm.paper_small --dir paper_record/small
       - name: One page for the whole team
         if: ${{ !cancelled() }}      # without the desk that sells short: an Indian account may not
         run: python3 -m tradingfirm.paper_team paper_record india_lrs closing bargains daymodel

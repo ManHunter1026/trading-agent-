@@ -290,7 +290,7 @@ Not tested: news read by an AI. Such a model already knows how past years ended,
 The desks rarely fail on the same days, so together they are much calmer than any one of them. Expect less than these numbers:
 the rules were picked because they did well. The index desk has made nothing since the start of 2025 (buys only, -2%).
 
-### Small account (`tradingfirm.paper_small`): on paper trial, not proven
+### Small account (`tradingfirm.paper_small`): failed, not run daily
 
 The closing desk's four rules for an account of $500: positions are up to four times as large, and it buys parts of
 shares. Two other ways to hold fewer, larger positions were tried. The version of each was chosen on the years before 2021,
@@ -298,13 +298,14 @@ and the pass marks were written down before any result. 2021 to 2026, from $500,
 
 | | A year | Worst drop | |
 |---|---|---|---|
-| Closing rules, up to all the money | +9.2% | 12.7% | passed, narrowly |
+| Closing rules, up to all the money | +7.0% | 13.2% | failed: t 1.97 where 2 was needed, and less return for its risk than SPY |
 | Day model, only its 3 best stocks | +27.2% | 39.0% | failed: a drop of 25% was the limit |
 | Bargains, only 20 orders | +4.5% | 5.2% | failed: less return for its risk than SPY |
 | SPY, simply held | +13.6% | 24.5% | |
 
-It earns less than SPY with half the drop, and without its 10 best days it made only +2.4% a year. The rules had already been
-seen to do well on these years, so only the live record can prove it. It is kept out of the team table, which compares accounts of $100,000.
+The first row is this code replayed from raw prices. A quick calculation had shown +9.2% and a narrow pass, but it left out the
+fee of about 2 cents per sale and used lower trading costs. With 1,927 sales in six years, such small costs decide the result: at double
+costs it makes +3.4% a year. The other two rows are calculations, not replays.
 
 ```bash
 python3 -m tradingfirm.paper_small --test-from 2021-01-04      # repeat the test (many price requests, takes minutes)

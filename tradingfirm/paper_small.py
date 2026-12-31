@@ -1,5 +1,5 @@
-"""The small-account desk: the closing desk's four rules with one book of $500 and larger positions. Forward paper
-test with simulated money only: this module reads market data and never talks to a broker's trading API.
+"""The small-account desk: the closing desk's four rules with one book of $500 and larger positions. It failed its
+test (see README), so no daily workflow runs it. Simulated money only: this module reads market data and never talks to a broker's trading API.
 
     python3 -m tradingfirm.paper_small --dir paper_record/small
     python3 -m tradingfirm.paper_small --test-from 2021-01-04       # test on past years, saves nothing
@@ -33,7 +33,7 @@ from .paper_close import ENOUGH, HISTORY_DAYS, dollars, expected, fetch
 from .paper_day import verdict
 
 VERSION = 1
-TESTED = (9.4, 11.1)       # the research test, 2021 to 2026: average return and usual swing, % a year
+TESTED = (7.4, 11.1)       # this code from 2021-01-04 to 2026-12-29: average return and usual swing, % a year
 
 
 @dataclass(frozen=True)
