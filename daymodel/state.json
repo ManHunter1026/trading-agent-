@@ -2,8 +2,8 @@
  "started": "2026-12-29",
  "fingerprint": "c3fe806d0e1f72e95f1dd953c7051810b42d313d0538216f0dff7cfb11d09280",
  "version": 1,
- "last_session": "2026-12-29",
- "cash": 99783.21975699997,
+ "last_session": "2026-12-30",
+ "cash": 99176.68171999992,
  "positions": [],
  "last_price": {},
  "silent": {},
@@ -13,10 +13,15 @@
   [
    "2026-12-29",
    99783.21975699997
+  ],
+  [
+   "2026-12-30",
+   99176.68171999992
   ]
  ],
  "benchmark_equity": [
-  100000.0
+  100000.0,
+  99095.44053132682
  ],
  "trades": [
   {
@@ -270,6 +275,270 @@
    "entry_ts": "2026-12-29 09:30:00",
    "exit_ts": "2026-12-29 16:00:00",
    "pnl": 13.554323999999916,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "BABA",
+   "direction": 1,
+   "qty": 25,
+   "entry_price": 82.858285,
+   "exit_price": 81.571842,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -32.411074999999784,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "VZ",
+   "direction": 1,
+   "qty": 40,
+   "entry_price": 51.395139,
+   "exit_price": 51.224877,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -7.210480000000041,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "KO",
+   "direction": 1,
+   "qty": 22,
+   "entry_price": 94.559455,
+   "exit_price": 94.100589,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -10.315052000000009,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "PYPL",
+   "direction": 1,
+   "qty": 36,
+   "entry_price": 56.60566,
+   "exit_price": 55.834416000000004,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -28.12478399999985,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "T",
+   "direction": 1,
+   "qty": 85,
+   "entry_price": 24.40244,
+   "exit_price": 24.207579000000003,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -17.413184999999658,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "HD",
+   "direction": 1,
+   "qty": 6,
+   "entry_price": 329.942991,
+   "exit_price": 324.457551,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -32.9726399999999,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "RL",
+   "direction": 1,
+   "qty": 5,
+   "entry_price": 377.887785,
+   "exit_price": 372.852711,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -25.22537000000004,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "KMB",
+   "direction": 1,
+   "qty": 20,
+   "entry_price": 101.390138,
+   "exit_price": 99.75002400000001,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -33.00227999999966,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "UBER",
+   "direction": 1,
+   "qty": 35,
+   "entry_price": 59.0059,
+   "exit_price": 58.26417300000001,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -26.31044499999966,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "CRM",
+   "direction": 1,
+   "qty": 13,
+   "entry_price": 156.395638,
+   "exit_price": 152.93470499999998,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -45.12212900000014,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "JNJ",
+   "direction": 1,
+   "qty": 8,
+   "entry_price": 259.52595,
+   "exit_price": 257.904207,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -13.0539440000003,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "CRCL",
+   "direction": 1,
+   "qty": 45,
+   "entry_price": 45.714571,
+   "exit_price": 43.375662000000005,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -105.70090499999972,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "VALE",
+   "direction": 1,
+   "qty": 215,
+   "entry_price": 9.640964,
+   "exit_price": 9.469053,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -39.11086499999994,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "PG",
+   "direction": 1,
+   "qty": 11,
+   "entry_price": 175.03750200000002,
+   "exit_price": 173.832615,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -13.363757000000149,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "ADBE",
+   "direction": 1,
+   "qty": 10,
+   "entry_price": 204.580456,
+   "exit_price": 201.769821,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -28.206349999999908,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "BSX",
+   "direction": 1,
+   "qty": 45,
+   "entry_price": 46.004599999999996,
+   "exit_price": 45.325466999999996,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -31.010985000000012,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "ABT",
+   "direction": 1,
+   "qty": 18,
+   "entry_price": 110.53105199999999,
+   "exit_price": 111.428856,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": 15.980472000000141,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "CPNG",
+   "direction": 1,
+   "qty": 113,
+   "entry_price": 18.191819000000002,
+   "exit_price": 18.148184999999998,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -6.060642000000497,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "O",
+   "direction": 1,
+   "qty": 34,
+   "entry_price": 59.675967,
+   "exit_price": 58.904109,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -26.58317200000006,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "NFLX",
+   "direction": 1,
+   "qty": 33,
+   "entry_price": 62.836282999999995,
+   "exit_price": 62.273772,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -18.892862999999785,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "AZN",
+   "direction": 1,
+   "qty": 11,
+   "entry_price": 176.477646,
+   "exit_price": 175.642434,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -9.297331999999827,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "B",
+   "direction": 1,
+   "qty": 59,
+   "entry_price": 35.10351,
+   "exit_price": 34.516548,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -35.22075799999999,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "TEVA",
+   "direction": 1,
+   "qty": 52,
+   "entry_price": 39.803979999999996,
+   "exit_price": 39.406059,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -21.21189199999983,
+   "exit_reason": "close"
+  },
+  {
+   "symbol": "INTU",
+   "direction": 1,
+   "qty": 7,
+   "entry_price": 278.047802,
+   "exit_price": 275.67243,
+   "entry_ts": "2026-12-30 09:30:00",
+   "exit_ts": "2026-12-30 16:00:00",
+   "pnl": -16.697603999999792,
    "exit_reason": "close"
   }
  ]

@@ -2,37 +2,42 @@
  "started": "2026-12-29",
  "fingerprint": "632a5c8ed5d2ad145c2ac4e37a371ecf41d8ac1e7ea3748a61b2868d279bf1c5",
  "version": 1,
- "last_session": "2026-12-29",
+ "last_session": "2026-12-30",
  "peak": 100000.0,
  "halted": "",
  "benchmark_equity": [
-  100000.0
+  100000.0,
+  99095.44053132682
  ],
  "daily_equity": [
   [
    "2026-12-29",
    99988.10048717921
+  ],
+  [
+   "2026-12-30",
+   99925.6449866454
   ]
  ],
  "rules": {
   "panic": {
-   "cash": 20004.8200939224,
+   "cash": 19981.677449253202,
    "last_price": {
-    "SPY": 736.27,
-    "QQQ": 674.72,
-    "IWM": 266.58,
-    "EFA": 99.9,
-    "EEM": 56.73
+    "SPY": 729.61,
+    "QQQ": 669.63,
+    "IWM": 262.45,
+    "EFA": 99.51,
+    "EEM": 56.37
    },
    "positions": [
     {
-     "symbol": "EEM",
-     "qty": 88,
-     "avg_price": 56.735673,
-     "entry_ts": "2026-12-29 16:00:00",
+     "symbol": "IWM",
+     "qty": 19,
+     "avg_price": 262.476245,
+     "entry_ts": "2026-12-30 16:00:00",
      "stop": null,
      "target": null,
-     "entry_fees": 0.44
+     "entry_fees": 0.095
     }
    ],
    "memory": {
@@ -45,56 +50,116 @@
    "held": {
     "SPY": 0.0,
     "QQQ": 0.0,
-    "IWM": 0.0,
-    "EFA": 0.0,
-    "EEM": 1.0
-   },
-   "parked": 20004.8200939224,
-   "interest": -2.0006820776,
-   "daily_equity": [
-    24997.060093922402
-   ],
-   "trades": []
-  },
-  "panic_rsi": {
-   "cash": 24997.5,
-   "last_price": {
-    "SPY": 736.27,
-    "QQQ": 674.72,
-    "IWM": 266.58,
-    "EFA": 99.9,
-    "EEM": 56.73
-   },
-   "positions": [],
-   "memory": {
-    "SPY": 0,
-    "QQQ": 0,
-    "IWM": 0,
-    "EFA": 0,
-    "EEM": 0
-   },
-   "held": {
-    "SPY": 0.0,
-    "QQQ": 0.0,
-    "IWM": 0.0,
+    "IWM": 1.0,
     "EFA": 0.0,
     "EEM": 0.0
    },
-   "parked": 24997.5,
-   "interest": -2.5,
+   "parked": 19981.677449253202,
+   "interest": 2.3763842531989225,
    "daily_equity": [
-    24997.5
+    24997.060093922402,
+    24968.2274492532
+   ],
+   "trades": [
+    {
+     "symbol": "EEM",
+     "direction": 1,
+     "qty": 88,
+     "entry_price": 56.735673,
+     "exit_price": 56.364363,
+     "entry_ts": "2026-12-29 16:00:00",
+     "exit_ts": "2026-12-30 16:00:00",
+     "pnl": -33.555280000000096,
+     "exit_reason": "panic"
+    }
+   ]
+  },
+  "panic_rsi": {
+   "cash": 1009.6450455271441,
+   "last_price": {
+    "SPY": 729.61,
+    "QQQ": 669.63,
+    "IWM": 262.45,
+    "EFA": 99.51,
+    "EEM": 56.37
+   },
+   "positions": [
+    {
+     "symbol": "SPY",
+     "qty": 6,
+     "avg_price": 729.682961,
+     "entry_ts": "2026-12-30 16:00:00",
+     "stop": null,
+     "target": null,
+     "entry_fees": 0.03
+    },
+    {
+     "symbol": "QQQ",
+     "qty": 7,
+     "avg_price": 669.696963,
+     "entry_ts": "2026-12-30 16:00:00",
+     "stop": null,
+     "target": null,
+     "entry_fees": 0.035
+    },
+    {
+     "symbol": "IWM",
+     "qty": 19,
+     "avg_price": 262.476245,
+     "entry_ts": "2026-12-30 16:00:00",
+     "stop": null,
+     "target": null,
+     "entry_fees": 0.095
+    },
+    {
+     "symbol": "EFA",
+     "qty": 50,
+     "avg_price": 99.519951,
+     "entry_ts": "2026-12-30 16:00:00",
+     "stop": null,
+     "target": null,
+     "entry_fees": 0.25
+    },
+    {
+     "symbol": "EEM",
+     "qty": 88,
+     "avg_price": 56.375637,
+     "entry_ts": "2026-12-30 16:00:00",
+     "stop": null,
+     "target": null,
+     "entry_fees": 0.44
+    }
+   ],
+   "memory": {
+    "SPY": 1,
+    "QQQ": 1,
+    "IWM": 1,
+    "EFA": 1,
+    "EEM": 1
+   },
+   "held": {
+    "SPY": 1.0,
+    "QQQ": 1.0,
+    "IWM": 1.0,
+    "EFA": 1.0,
+    "EEM": 1.0
+   },
+   "parked": 1009.6450455271441,
+   "interest": 0.5738135271420339,
+   "daily_equity": [
+    24997.5,
+    24997.325045527145
    ],
    "trades": []
   },
   "rsi25": {
-   "cash": 24997.5,
+   "cash": 25002.972906403942,
    "last_price": {
-    "SPY": 736.27,
-    "QQQ": 674.72,
-    "IWM": 266.58,
-    "EFA": 99.9,
-    "EEM": 56.73
+    "SPY": 729.61,
+    "QQQ": 669.63,
+    "IWM": 262.45,
+    "EFA": 99.51,
+    "EEM": 56.37
    },
    "positions": [],
    "memory": {
@@ -111,18 +176,19 @@
     "EFA": 0.0,
     "EEM": 0.0
    },
-   "parked": 24997.5,
-   "interest": -2.5,
+   "parked": 25002.972906403942,
+   "interest": 2.9729064039420336,
    "daily_equity": [
-    24997.5
+    24997.5,
+    25002.972906403942
    ],
    "trades": []
   },
   "month_end_bonds": {
-   "cash": 270.3603932567995,
+   "cash": 270.41958546112505,
    "last_price": {
-    "IEF": 90.51,
-    "TLT": 79.45
+    "IEF": 90.54,
+    "TLT": 79.17
    },
    "positions": [
     {
@@ -152,10 +218,11 @@
     "IEF": 1.0,
     "TLT": 1.0
    },
-   "parked": 270.3603932567995,
-   "interest": -0.027038743199999955,
+   "parked": 270.41958546112505,
+   "interest": 0.03215346112554089,
    "daily_equity": [
-    24996.0403932568
+    24996.0403932568,
+    24957.119585461125
    ],
    "trades": []
   }

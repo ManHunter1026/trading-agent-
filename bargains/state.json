@@ -2,43 +2,121 @@
  "started": "2026-12-29",
  "fingerprint": "db7075ea8a5e4b04735ed8d41dc1c8a48b0b2349b5ca9c41839206c7d528baf2",
  "version": 1,
- "last_session": "2026-12-29",
- "cash": 98285.468571,
+ "last_session": "2026-12-30",
+ "cash": 93547.59562600001,
  "positions": [
   {
-   "symbol": "FLEX",
-   "qty": 11,
-   "avg_price": 87.398739,
-   "entry_ts": "2026-12-29 16:00:00",
+   "symbol": "IREN",
+   "qty": 74,
+   "avg_price": 13.041303999999998,
+   "entry_ts": "2026-12-30 16:00:00",
    "stop": null,
    "target": null,
-   "entry_fees": 0.055
+   "entry_fees": 0.37
   },
   {
-   "symbol": "MRNA",
+   "symbol": "APLD",
+   "qty": 89,
+   "avg_price": 10.941094,
+   "entry_ts": "2026-12-30 16:00:00",
+   "stop": null,
+   "target": null,
+   "entry_fees": 0.445
+  },
+  {
+   "symbol": "S",
+   "qty": 24,
+   "avg_price": 39.413940999999994,
+   "entry_ts": "2026-12-30 16:00:00",
+   "stop": null,
+   "target": null,
+   "entry_fees": 0.12
+  },
+  {
+   "symbol": "ZS",
    "qty": 3,
-   "avg_price": 251.0251,
-   "entry_ts": "2026-12-29 16:00:00",
+   "avg_price": 304.420439,
+   "entry_ts": "2026-12-30 16:00:00",
    "stop": null,
    "target": null,
    "entry_fees": 0.015
+  },
+  {
+   "symbol": "CRWD",
+   "qty": 3,
+   "avg_price": 272.12721000000005,
+   "entry_ts": "2026-12-30 16:00:00",
+   "stop": null,
+   "target": null,
+   "entry_fees": 0.015
+  },
+  {
+   "symbol": "CHTR",
+   "qty": 5,
+   "avg_price": 179.21792,
+   "entry_ts": "2026-12-30 16:00:00",
+   "stop": null,
+   "target": null,
+   "entry_fees": 0.025
+  },
+  {
+   "symbol": "CELH",
+   "qty": 29,
+   "avg_price": 32.683268,
+   "entry_ts": "2026-12-30 16:00:00",
+   "stop": null,
+   "target": null,
+   "entry_fees": 0.145
   }
  ],
  "last_price": {
-  "FLEX": 87.39,
-  "MRNA": 251.0
+  "IREN": 13.04,
+  "APLD": 10.94,
+  "S": 39.41,
+  "ZS": 304.39,
+  "CRWD": 272.1,
+  "CHTR": 179.2,
+  "CELH": 32.68
  },
  "silent": {},
- "peak": 100000.0,
+ "peak": 100005.245626,
  "halted": "",
  "daily_equity": [
   [
    "2026-12-29",
    99999.758571
+  ],
+  [
+   "2026-12-30",
+   100005.245626
   ]
  ],
  "benchmark_equity": [
-  100000.0
+  100000.0,
+  99095.44053132682
  ],
- "trades": []
+ "trades": [
+  {
+   "symbol": "FLEX",
+   "direction": 1,
+   "qty": 11,
+   "entry_price": 87.398739,
+   "exit_price": 87.79122,
+   "entry_ts": "2026-12-29 16:00:00",
+   "exit_ts": "2026-12-30 09:30:00",
+   "pnl": 4.207290999999884,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "MRNA",
+   "direction": 1,
+   "qty": 3,
+   "entry_price": 251.0251,
+   "exit_price": 251.97480000000002,
+   "entry_ts": "2026-12-29 16:00:00",
+   "exit_ts": "2026-12-30 09:30:00",
+   "pnl": 2.819100000000021,
+   "exit_reason": "next_open"
+  }
+ ]
 }
