@@ -2,81 +2,31 @@
  "started": "2026-12-29",
  "fingerprint": "db7075ea8a5e4b04735ed8d41dc1c8a48b0b2349b5ca9c41839206c7d528baf2",
  "version": 1,
- "last_session": "2026-12-30",
- "cash": 93547.59562600001,
+ "last_session": "2026-12-31",
+ "cash": 98156.64214,
  "positions": [
   {
-   "symbol": "IREN",
-   "qty": 74,
-   "avg_price": 13.041303999999998,
-   "entry_ts": "2026-12-30 16:00:00",
+   "symbol": "IONQ",
+   "qty": 28,
+   "avg_price": 32.493249,
+   "entry_ts": "2026-12-31 16:00:00",
    "stop": null,
    "target": null,
-   "entry_fees": 0.37
+   "entry_fees": 0.14
   },
   {
-   "symbol": "APLD",
-   "qty": 89,
-   "avg_price": 10.941094,
-   "entry_ts": "2026-12-30 16:00:00",
+   "symbol": "MP",
+   "qty": 22,
+   "avg_price": 42.144214,
+   "entry_ts": "2026-12-31 16:00:00",
    "stop": null,
    "target": null,
-   "entry_fees": 0.445
-  },
-  {
-   "symbol": "S",
-   "qty": 24,
-   "avg_price": 39.413940999999994,
-   "entry_ts": "2026-12-30 16:00:00",
-   "stop": null,
-   "target": null,
-   "entry_fees": 0.12
-  },
-  {
-   "symbol": "ZS",
-   "qty": 3,
-   "avg_price": 304.420439,
-   "entry_ts": "2026-12-30 16:00:00",
-   "stop": null,
-   "target": null,
-   "entry_fees": 0.015
-  },
-  {
-   "symbol": "CRWD",
-   "qty": 3,
-   "avg_price": 272.12721000000005,
-   "entry_ts": "2026-12-30 16:00:00",
-   "stop": null,
-   "target": null,
-   "entry_fees": 0.015
-  },
-  {
-   "symbol": "CHTR",
-   "qty": 5,
-   "avg_price": 179.21792,
-   "entry_ts": "2026-12-30 16:00:00",
-   "stop": null,
-   "target": null,
-   "entry_fees": 0.025
-  },
-  {
-   "symbol": "CELH",
-   "qty": 29,
-   "avg_price": 32.683268,
-   "entry_ts": "2026-12-30 16:00:00",
-   "stop": null,
-   "target": null,
-   "entry_fees": 0.145
+   "entry_fees": 0.11
   }
  ],
  "last_price": {
-  "IREN": 13.04,
-  "APLD": 10.94,
-  "S": 39.41,
-  "ZS": 304.39,
-  "CRWD": 272.1,
-  "CHTR": 179.2,
-  "CELH": 32.68
+  "IONQ": 32.49,
+  "MP": 42.14
  },
  "silent": {},
  "peak": 100005.245626,
@@ -89,11 +39,16 @@
   [
    "2026-12-30",
    100005.245626
+  ],
+  [
+   "2026-12-31",
+   99993.44214
   ]
  ],
  "benchmark_equity": [
   100000.0,
-  99095.44053132682
+  99095.44053132682,
+  98253.3581430725
  ],
  "trades": [
   {
@@ -116,6 +71,83 @@
    "entry_ts": "2026-12-29 16:00:00",
    "exit_ts": "2026-12-30 09:30:00",
    "pnl": 2.819100000000021,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "IREN",
+   "direction": 1,
+   "qty": 74,
+   "entry_price": 13.041303999999998,
+   "exit_price": 12.938706,
+   "entry_ts": "2026-12-30 16:00:00",
+   "exit_ts": "2026-12-31 09:30:00",
+   "pnl": -8.3322519999999,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "APLD",
+   "direction": 1,
+   "qty": 89,
+   "entry_price": 10.941094,
+   "exit_price": 10.888911,
+   "entry_ts": "2026-12-30 16:00:00",
+   "exit_ts": "2026-12-31 09:30:00",
+   "pnl": -5.534286999999949,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "S",
+   "direction": 1,
+   "qty": 24,
+   "entry_price": 39.413940999999994,
+   "exit_price": 39.436056,
+   "entry_ts": "2026-12-30 16:00:00",
+   "exit_ts": "2026-12-31 09:30:00",
+   "pnl": 0.2907600000001571,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "ZS",
+   "direction": 1,
+   "qty": 3,
+   "entry_price": 304.420439,
+   "exit_price": 306.719325,
+   "entry_ts": "2026-12-30 16:00:00",
+   "exit_ts": "2026-12-31 09:30:00",
+   "pnl": 6.8666580000001165,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "CRWD",
+   "direction": 1,
+   "qty": 3,
+   "entry_price": 272.12721000000005,
+   "exit_price": 273.9726,
+   "entry_ts": "2026-12-30 16:00:00",
+   "exit_ts": "2026-12-31 09:30:00",
+   "pnl": 5.506169999999857,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "CHTR",
+   "direction": 1,
+   "qty": 5,
+   "entry_price": 179.21792,
+   "exit_price": 178.15218299999998,
+   "entry_ts": "2026-12-30 16:00:00",
+   "exit_ts": "2026-12-31 09:30:00",
+   "pnl": -5.378685000000065,
+   "exit_reason": "next_open"
+  },
+  {
+   "symbol": "CELH",
+   "direction": 1,
+   "qty": 29,
+   "entry_price": 32.683268,
+   "exit_price": 32.466753,
+   "entry_ts": "2026-12-30 16:00:00",
+   "exit_ts": "2026-12-31 09:30:00",
+   "pnl": -6.568935000000032,
    "exit_reason": "next_open"
   }
  ]
